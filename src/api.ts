@@ -1,26 +1,22 @@
 import type { AuthResponse, Chat, Contact, FriendRequest, Message, Requests, User } from './types';
 import { fmtDate, normalizeStatus, ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from './utils';
 
-/* Prázdné = vlastní adresa (v devu přes Vite proxy), jinak plná URL backendu */
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
 
 let authToken: string | null = null;
 export const setAuthToken = (t: string | null) => { authToken = t; };
 
-/* E-maily posíláme vždy malými písmeny – backend je tak porovnává a ukládá */
 export const normEmail = (e: string) => e.trim().toLowerCase();
 
 export const DELETED_NAME = 'Smazaný uživatel';
 
-/* backend vrací avatarUrl/bannerUrl – frontend chce avatar/banner + zachytíme userId */
 const normalizeUser = (u: any): any => {
   const deleted = Boolean(u.deleted ?? u.isDeleted);
   return {
     ...u,
-    id: u.id ?? u.userId,       // Primární klíč user objektu
-    userId: u.id ?? u.userId,   // Pro jistotu explicitně držení userId
+    id: u.id ?? u.userId,
+    userId: u.id ?? u.userId,
     deleted,
-    // Smazaný účet: zprávy zůstávají, profil je od nich odpojený (podmínky 2.3)
     name: deleted ? DELETED_NAME : u.name,
     avatar: deleted ? null : (u.avatar ?? u.avatarUrl ?? null),
     banner: deleted ? null : (u.banner ?? u.bannerUrl ?? null),
@@ -32,7 +28,6 @@ const normalizeUser = (u: any): any => {
   };
 };
 
-/* backend vrací FriendRequestDto – frontend chce { id, name, avatar, note } */
 export const normalizeRequest = (r: any): FriendRequest => ({
   id: r.id,
   name: r.name ?? r.userName ?? 'Neznámý uživatel',
@@ -40,7 +35,6 @@ export const normalizeRequest = (r: any): FriendRequest => ({
   note: r.note ?? (r.createdAt ? fmtDate(r.createdAt) : ''),
 });
 
-/* backend vrací ChatDto – pohlídáme iconUrl/isGlobal varianty */
 const normalizeChat = (c: any): Chat => ({
   id: c.id,
   contactId: c.contactId,
@@ -50,10 +44,6 @@ const normalizeChat = (c: any): Chat => ({
   icon: c.icon ?? c.iconUrl ?? null,
 });
 
-/*
-- Centrální fetch – auth header, JSON chyby, prázdné body OK.
-- publicFlow = true → při 401 NEODHLAŠUJE.
-*/
 export async function authFetch(path: string, opts: RequestInit = {}, publicFlow = false) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
@@ -76,7 +66,7 @@ export async function authFetch(path: string, opts: RequestInit = {}, publicFlow
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       const err = new Error(body?.message ?? 'HTTP ' + res.status) as Error & { status?: number };
-      err.status = res.status; // např. 429 = posíláš moc rychle
+      err.status = res.status;
       throw err;
     }
 
@@ -138,13 +128,9 @@ export const api = {
     const data = await authFetch('/v1/auth/login', {
       method: 'POST', body: JSON.stringify({ email: normEmail(email), password }),
     }, true);
-    // Backend v UserDto e-mail záměrně neposílá (ať neuniká e-mail ostatních).
-    // Vlastní e-mail známe z přihlášení – drží se jen lokálně u přihlášeného uživatele.
     return { token: data.token, user: { ...normalizeUser(data.user), email: data.user?.email ?? normEmail(email) } };
   },
 
-  /* Pozvánka do bety: odkaz ?invite=TOKEN z e-mailu → jméno + heslo → rovnou přihlášení.
-     Backend vrací stejně jako login { token, user } a navíc { email }, protože UserDto e-mail nemá. */
   async acceptInvite(token: string, name: string, password: string): Promise<AuthResponse> {
     const data = await authFetch('/v1/auth/accept-invite', {
       method: 'POST', body: JSON.stringify({ token, name, password }),
@@ -192,11 +178,10 @@ export const api = {
     return { user: normalizeUser(data.user) };
   },
 
-  /* Po změně hesla backend zneplatní staré tokeny a vrátí nový pro tuhle relaci */
   async changePassword(oldPassword: string, newPassword: string): Promise<{ message: string; token?: string }> {
     return await authFetch('/v1/users/me/change-password', {
       method: 'POST', body: JSON.stringify({ oldPassword, newPassword }),
-    }, true); // špatné staré heslo (401) nesmí odhlásit
+    }, true);
   },
 
   async changeEmail(newEmail: string, password: string): Promise<{ message: string }> {
@@ -215,8 +200,8 @@ export const api = {
     const data = await authFetch('/v1/friends');
     return data.map((c: any) => ({
       ...normalizeUser(c),
-      id: c.id,          // ID přátelství / kontaktu
-      userId: c.userId ?? c.contactUser?.id ?? c.id, // Reálné uživatelské ID pro WS/presence
+      id: c.id,
+      userId: c.userId ?? c.contactUser?.id ?? c.id,
       unread: c.unread ?? 0,
       blocked: !!c.blocked,
       blockedMe: !!c.blockedMe,
@@ -233,7 +218,6 @@ export const api = {
     };
   },
 
-  /* Žádost o přátelství podle kódu přítele (e-mailem už to nejde). Backend toleruje pomlčku, mezery i malá písmena. */
   async sendFriendRequest(code: string): Promise<FriendRequest> {
     const data = await authFetch('/v1/friends/requests', {
       method: 'POST', body: JSON.stringify({ code: code.trim() }),
@@ -241,13 +225,11 @@ export const api = {
     return normalizeRequest(data);
   },
 
-  /* Odebere profilovku / banner → zobrazí se výchozí obrázek. Vrací aktualizovaný profil. */
   async removeProfileImage(kind: 'avatar' | 'banner'): Promise<User> {
     const data = await authFetch('/v1/users/me/' + kind, { method: 'DELETE' });
     return normalizeUser(data.user);
   },
 
-  /* Nový kód přítele – starý přestane platit. Vrací nový kód ve tvaru „QX7K-4MD2“. */
   async regenerateFriendCode(): Promise<string> {
     const data = await authFetch('/v1/users/me/friend-code', { method: 'POST' });
     return data.friendCode;
@@ -323,7 +305,6 @@ export const api = {
     };
   },
 
-  /* Chyby se propouštějí – App podle nich vrací optimistickou změnu zpět */
   async editMessage(chatId: string, msgId: string, text: string): Promise<{ ok: boolean }> {
     await authFetch('/v1/conversations/' + chatId + '/messages/' + msgId, {
       method: 'PATCH', body: JSON.stringify({ text }),

@@ -10,7 +10,6 @@ export default defineConfig(({ mode }) => {
     define: {
       global: 'window',
     },
-    // Jen pro `npm run dev`: API i WebSocket jdou přes stejnou adresu jako frontend
     server: {
       proxy: {
         '/v1': { target, changeOrigin: true },

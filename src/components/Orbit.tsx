@@ -14,7 +14,7 @@ interface Props {
 
 const LONG_PRESS_MS = 500;
 const MENU_W = 210;
-const MENU_H = 140; // 3 položky + případná poznámka „nejste přátelé“
+const MENU_H = 140;
 
 export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock, onRemoveFriend }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -25,7 +25,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [sb, setSb] = useState({ left: 0, width: 100 });
 
-  // Odebraný přítel zůstává (dá se mu psát), skrývá se jen blokovaný a smazaný účet odebraný ze seznamu
   const visible = contacts.filter(c => !c.blocked && !(c.removed && c.deleted));
   const notFriend = (c: Contact) => !c.deleted && (c.removed || c.removedMe);
   const active = activeId ? contacts.find(c => c.id === activeId) : undefined;
@@ -48,8 +47,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
     return () => window.removeEventListener('resize', updateSb);
   }, []);
 
-  // Menu se zavře klepnutím/kliknutím mimo něj. Používáme pointerdown, ne click,
-  // aby se menu nezavřelo hned po dlouhém stisku (synthetic click po zvednutí prstu).
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: Event) => {
@@ -98,7 +95,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
 
   return (
       <div className="contacts-wrap">
-        {/* Jméno vybraného kontaktu – na dotykových zařízeních, kde se tip nezobrazí */}
         <div className="orbit-name" aria-live="polite">
           {active ? (
               <>
@@ -127,7 +123,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
                     onMouseEnter={e => showTip(e, tipText)}
                     onMouseLeave={() => setTip(null)}
                     onClick={() => {
-                      // po dlouhém stisku se otevřelo menu, klik na chat nechceme
                       if (pressedRef.current) { pressedRef.current = false; return; }
                       onOpenChat(c.id);
                     }}
@@ -164,14 +159,12 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
         {menu && (
             <div id="ctx-menu" ref={menuRef} style={{ left: menu.x, top: menu.y }}>
               <button onClick={() => { onOpenChat(menu.contact.id); setMenu(null); }}>💬 Otevřít chat</button>
-              {/* Smazaný účet se blokovat nedá (backend vrátí 400), jde ho jen odebrat ze seznamu. */}
               {!menu.contact.deleted && (
                   <button className="ban" onClick={() => {
                     if (window.confirm(`Opravdu zablokovat ${menu.contact.name}?`)) onBlock(menu.contact.id);
                     setMenu(null);
                   }}>🚫 Zablokovat</button>
               )}
-              {/* Přátelství je oboustranné – když ho zrušila kterákoli strana, není co odebírat */}
               {(menu.contact.deleted || !notFriend(menu.contact)) && (
               <button className="ban" onClick={() => {
                 const question = menu.contact.deleted

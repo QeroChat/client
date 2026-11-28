@@ -3,16 +3,6 @@ import { Client, type StompSubscription } from '@stomp/stompjs';
 import { API_BASE } from '../api';
 import type { WsEvent } from '../types';
 
-/*
- * Destinace přesně podle backendu (NotificationService):
- *  - zprávy, typing, editace, mazání zpráv  → /topic/chat/{chatId}   (odběr per chat, viz chatIds)
- *  - blokace, žádosti, odebrání přítele, změny chatů → /user/queue/...
- *  - změny profilů a online stav             → /user/queue/presence  (jen kontaktům + sobě)
- *
- * Backend povoluje odběr jen /user/queue/** a /topic/chat/{id} chatů, kde je uživatel členem.
- * Odběr čehokoli jiného (i staré /topic/users/updates) spojení shodí – sem nic jiného nepřidávej.
- * Posílat smíme jen na /app/**.
- */
 const USER_DESTINATIONS = [
   '/user/queue/blocked',
   '/user/queue/unblocked',
@@ -23,7 +13,6 @@ const USER_DESTINATIONS = [
   '/user/queue/presence',
 ];
 
-/* Kontrola tokenu po chybě STOMP nejvýš jednou za 30 s, ať se při výpadku nezahlcuje API */
 const AUTH_CHECK_INTERVAL = 30_000;
 
 const chatTopic = (chatId: string) => `/topic/chat/${chatId}`;
@@ -40,7 +29,6 @@ export function useWebSocket(
   const chatSubsRef = useRef(new Map<string, StompSubscription>());
   const lastAuthCheck = useRef(0);
 
-  /* Aktuální hodnoty v refech – změna callbacku / seznamu chatů nerestartuje spojení */
   const chatIdsRef = useRef(chatIds);
   const onEventRef = useRef(onEvent);
   const onResyncRef = useRef(onResync);
@@ -50,7 +38,6 @@ export function useWebSocket(
   onResyncRef.current = onResync;
   onAuthProblemRef.current = onAuthProblem;
 
-  /* Srovná odběry /topic/chat/{id} s aktuálním seznamem chatů (diff, ne reset) */
   const syncChatSubs = useCallback(() => {
     const client = clientRef.current;
     if (!client || !client.connected) return;
@@ -72,15 +59,12 @@ export function useWebSocket(
     });
   }, []);
 
-  /* Spojení – závisí jen na enabled + token */
   useEffect(() => {
     if (!enabled || !token) return;
 
     const client = new Client({
-      // http→ws, https→wss; bez API_BASE (dev přes proxy) se použije vlastní adresa
       brokerURL: (API_BASE || window.location.origin).replace(/^http/, 'ws') + '/qero-websocket',
       connectHeaders: { Authorization: 'Bearer ' + token },
-      /* debug jen ve vývoji a nikdy ne rámce s tokenem */
       debug: str => {
         if (import.meta.env.DEV && !/authorization/i.test(str)) console.debug('🐛 [STOMP]', str);
       },
@@ -92,7 +76,6 @@ export function useWebSocket(
     client.onConnect = () => {
       console.log('✅ [STOMP] Připojeno k WebSocketu');
 
-      /* po reconnectu jsou staré odběry mrtvé */
       chatSubsRef.current.clear();
 
       for (const dest of USER_DESTINATIONS) {
@@ -100,15 +83,11 @@ export function useWebSocket(
       }
       syncChatSubs();
 
-      /* resync až po odběrech, ať mezi nimi nevznikne díra */
       void onResyncRef.current();
     };
 
     client.onStompError = frame => {
       console.error('❌ [STOMP ERROR]', frame.headers['message'], frame.body);
-      /* Backend po chybě (neplatný token, zakázaný odběr) spojení zavře a stompjs se
-         za 5 s připojí znovu. Když je token neplatný, REST vrátí 401 → odhlášení,
-         jinak by se klient připojoval pořád dokola. */
       const now = Date.now();
       if (now - lastAuthCheck.current > AUTH_CHECK_INTERVAL) {
         lastAuthCheck.current = now;
@@ -132,7 +111,6 @@ export function useWebSocket(
     };
   }, [enabled, token, syncChatSubs]);
 
-  /* Změna seznamu chatů → jen přidat/odebrat odběry */
   useEffect(() => {
     syncChatSubs();
   }, [chatIds, syncChatSubs]);

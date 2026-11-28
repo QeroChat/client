@@ -16,6 +16,5 @@ export default function Toast() {
     return () => { window.removeEventListener('app-toast', on); clearTimeout(h); };
   }, []);
 
-  // role=status + aria-live: čtečka obrazovky hlášku přečte
   return <div id="toast" className={show ? 'show' : ''} role="status" aria-live="polite" aria-atomic="true">{msg}</div>;
 }

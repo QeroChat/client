@@ -20,10 +20,10 @@ const MAX_SEEN_IDS = 1000;
 const sameId = (a: unknown, b: unknown) => a != null && b != null && String(a) === String(b);
 
 const safeSet = (store: Storage, key: string, val: string) => {
-  try { store.setItem(key, val); } catch { /* quota */ }
+  try { store.setItem(key, val); } catch {}
 };
 const safeRemove = (store: Storage, key: string) => {
-  try { store.removeItem(key); } catch { /* ignore */ }
+  try { store.removeItem(key); } catch {}
 };
 
 const msgsOf = (res: unknown): Message[] => {
@@ -139,7 +139,6 @@ export default function App() {
     setConversations(prev => {
       const list = prev[chatId] ?? [];
       const sent: Message = { ...server, dir: 'out' as const };
-      // Lokální zprávu nahradit na jejím místě – jinak by neodeslaná (např. 429) „utekla“ nahoru
       if (!list.some(m => sameId(m.id, localId)))
         return { ...prev, [chatId]: [...list.filter(m => !sameId(m.id, server.id)), sent] };
       const next = list
@@ -166,7 +165,6 @@ export default function App() {
     toast('Nová žádost o přátelství od ' + r.name);
   }, []);
 
-  /* Načte přátele a chaty (po přijetí žádosti) */
   const reloadFriends = useCallback(async () => {
     const meId = ref.current.user?.id;
     const [cs, ch] = await Promise.all([api.getFriends(), api.getChats()]);
@@ -180,7 +178,6 @@ export default function App() {
     }
   }, [rememberId]);
 
-  /* ---------- WebSocket ---------- */
   const handleWsEvent = useCallback((ev: WsEvent) => {
     dlog('📥 [WS]', ev.type);
     switch (ev.type) {
@@ -215,7 +212,6 @@ export default function App() {
         const chatId = String(e.chatId);
         const on = Boolean(e.typing ?? e.isTyping);
         setTyping(t => ({ ...t, [chatId]: on }));
-        // Když už nic nepřijde, indikátor se sám vypne
         window.clearTimeout(typingTimers.current[chatId]);
         if (on) {
           typingTimers.current[chatId] = window.setTimeout(
@@ -247,7 +243,6 @@ export default function App() {
       }
 
       case 'friend_added': {
-        // Přátelství vzniklo bez žádosti (nový beta tester si tě automaticky přidal)
         const e = ev as unknown as { friendName?: string };
         toast('Nový přítel: ' + (e.friendName || 'nový uživatel') + ' 👋');
         void reloadFriends().catch(() => toast('Nepodařilo se načíst přátele.'));
@@ -327,7 +322,6 @@ export default function App() {
       }
 
       case 'friend_removed': {
-        // Druhá strana si tě odebrala z přátel (ne smazání účtu – to chodí jako presence s deleted)
         const byId = ev.userId;
         setContacts(prev => prev.map(c =>
             sameId(c.userId, byId) || sameId(c.id, byId) ? { ...c, removedMe: true, status: 'OFFLINE' as const, statusText: '' } : c));
@@ -337,11 +331,8 @@ export default function App() {
       default:
         break;
     }
-    // persistUser je čistá funkce bez stavu, záměrně mimo závislosti
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushRequest, reloadFriends, isViewing, markRead, rememberId]);
 
-  /* Po každém (re)connectu: doplň, co se mezitím změnilo */
   const resync = useCallback(async () => {
     const meId = ref.current.user?.id;
     if (!meId) return;
@@ -349,10 +340,8 @@ export default function App() {
     try {
       await doResync(meId);
     } catch (err) {
-      // 401 řeší app-unauthorized; jinak to srovná další reconnect
       console.warn('Resync selhal', err);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rememberId]);
 
   async function doResync(meId: string) {
@@ -375,9 +364,8 @@ export default function App() {
 
   const chatIdsKey = chats.map(c => c.id).join(',');
   const allChatIds = useMemo(() => (chatIdsKey ? chatIdsKey.split(',') : []), [chatIdsKey]);
-  /* WS odmítl spojení nebo odběr → ověř přes REST, jestli je token ještě platný (401 = odhlášení) */
   const checkSession = useCallback(() => {
-    api.me().catch(() => { /* 401 řeší app-unauthorized, jiné chyby spraví reconnect */ });
+    api.me().catch(() => {});
   }, []);
 
   const { send: wsSend } = useWebSocket(!!user, wsToken, allChatIds, handleWsEvent, resync, checkSession);
@@ -386,9 +374,6 @@ export default function App() {
     wsSend(`/app/chat/${chatId}/typing`, isTyping);
   }, [wsSend]);
 
-  /* ---------- session ---------- */
-
-  /* Uloží uživatele do stejného úložiště jako session (ne do localStorage napevno) */
   function persistUser(u: User) {
     const store = localStorage.getItem(LS_SESSION) ? localStorage : sessionStorage;
     safeSet(store, LS_USER, JSON.stringify(u));
@@ -430,7 +415,6 @@ export default function App() {
         setConversations(prev => ({ ...prev, [c.id]: msgs }));
       }));
     } catch (err) {
-      // 401 řeší listener app-unauthorized; ostatní chyby jen ukážeme
       console.error('Chyba při načítání dat:', err);
       toast('Nepodařilo se načíst data. Zkus to znovu.');
     }
@@ -442,9 +426,6 @@ export default function App() {
     return () => window.removeEventListener('app-unauthorized', onUnauth);
   }, [logout]);
 
-  /* Obnovení přihlášení po načtení stránky.
-     Odkaz z e-mailu (pozvánka, reset hesla, potvrzení e-mailu) má přednost – jinak by se
-     otevřel cizí uložený účet a formulář z odkazu by se vůbec neukázal. */
   useEffect(() => {
     if (getAuthLink()) return;
     const remembered = localStorage.getItem(LS_SESSION) ?? sessionStorage.getItem(LS_SESSION);
@@ -468,7 +449,6 @@ export default function App() {
   const onAuthed = (u: User, t: string, remember: boolean) => {
     const store = remember ? localStorage : sessionStorage;
     const other = remember ? sessionStorage : localStorage;
-    // Ať nezůstanou údaje z předchozího přihlášení v druhém úložišti
     for (const key of [LS_SESSION, LS_TOKEN, LS_USER]) safeRemove(other, key);
     safeSet(store, LS_SESSION, '1');
     safeSet(store, LS_TOKEN, t);
@@ -480,15 +460,12 @@ export default function App() {
     void initApp(u.id);
   };
 
-  /* Nový token od backendu (po změně hesla) – uložit tam, kde je session, a přepojit WS */
   const onTokenRefresh = useCallback((t: string) => {
     const store = localStorage.getItem(LS_SESSION) ? localStorage : sessionStorage;
     safeSet(store, LS_TOKEN, t);
     setAuthToken(t);
     setWsToken(t);
   }, []);
-
-  /* ---------- navigace a chaty ---------- */
 
   const openSettings = () => setScreen('settings');
 
@@ -508,9 +485,7 @@ export default function App() {
     const current = ref.current.activeChat;
     const list = ref.current.chats.filter(ch => sameId(ch.contactId, contactId));
     if (list.length === 0) { setActiveChat(null); return; }
-    // Už jsme v chatu tohoto kontaktu → necháme ho otevřený
     if (list.some(ch => sameId(ch.id, current))) return;
-    // Nepřečtené zprávy → ať uživatel vidí čísla u jednotlivých chatů
     if (list.some(ch => ch.unread > 0)) { setActiveChat(null); return; }
     openChat(list[0].id);
   };
@@ -549,7 +524,6 @@ export default function App() {
     }
   };
 
-  /* Starší zprávy: vrací, jestli jsou další, a kolik jich přibylo */
   const loadOlder = async (chatId: string): Promise<{ hasMore: boolean; added: number }> => {
     const meId = ref.current.user?.id;
     const current = ref.current.conversations[chatId] ?? [];
@@ -594,7 +568,6 @@ export default function App() {
     }
   };
 
-  /* Úprava zprávy: optimisticky, při chybě vrátíme původní text */
   const editMessage = async (msgId: string, text: string) => {
     const chatId = activeChat;
     if (!chatId) return;
@@ -621,7 +594,6 @@ export default function App() {
     }
   };
 
-  /* Smazání zprávy: optimisticky, při chybě načteme chat znovu */
   const deleteMessage = async (msgId: string) => {
     const chatId = activeChat;
     if (!chatId) return;
@@ -641,12 +613,9 @@ export default function App() {
         const res = await api.getMessages(chatId, undefined, ref.current.user?.id);
         setConversations(prev => ({ ...prev, [chatId]: msgsOf(res) }));
       } catch {
-        /* ignorujeme – další WS event nebo reconnect to srovná */
       }
     }
   };
-
-  /* ---------- kontakty a žádosti ---------- */
 
   const block = async (contactId: string) => {
     try {
@@ -680,7 +649,6 @@ export default function App() {
       await api.removeFriend(contactId);
       const wasDeleted = ref.current.contacts.find(c => sameId(c.id, contactId))?.deleted;
       if (!wasDeleted) {
-        // Odebraný přítel zůstává v seznamu a dá se mu dál psát (na rozdíl od blokace), jen bez online stavu
         setContacts(prev => prev.map(c => (sameId(c.id, contactId)
             ? { ...c, removed: true, status: 'OFFLINE' as const, statusText: '' } : c)));
         toast('Přítel byl odebrán. Psát si můžete dál 🗑');
@@ -773,7 +741,6 @@ export default function App() {
     }
   };
 
-  /* Nepřečtené u kontaktu = součet ze všech jeho chatů */
   const contactsWithUnread = useMemo(() => contacts.map(c => {
     const ids = [String(c.id), String(c.userId)];
     const total = chats

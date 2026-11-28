@@ -1,8 +1,3 @@
-/*
- * Rozdělí text zprávy na obyčejný text a odkazy.
- * Výsledek se vykresluje jako React elementy (nikdy jako HTML), takže tu není prostor pro XSS.
- * Odkazem je jen http(s):// nebo www. – žádné javascript:, data: apod.
- */
 export type TextPart =
   | { type: 'text'; value: string }
   | { type: 'link'; href: string; label: string };
@@ -11,7 +6,6 @@ const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
 const TRAILING_PUNCT = /[.,!?;:'"…]+$/;
 const MAX_LABEL = 60;
 
-/* Tečka/čárka na konci věty k odkazu nepatří; uzavírací závorka jen když nemá pár v URL */
 function trimUrl(raw: string): string {
   let url = raw;
   for (;;) {
@@ -26,7 +20,6 @@ function trimUrl(raw: string): string {
 
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
-/* Platný http(s) odkaz s doménou, jinak null */
 export function toSafeUrl(raw: string): URL | null {
   try {
     const u = new URL(/^www\./i.test(raw) ? 'https://' + raw : raw);
@@ -38,7 +31,6 @@ export function toSafeUrl(raw: string): URL | null {
   }
 }
 
-/* Dlouhé URL zkrátíme uprostřed, celá adresa je v title a v dialogu */
 function shorten(s: string): string {
   if (s.length <= MAX_LABEL) return s;
   return s.slice(0, MAX_LABEL - 15) + '…' + s.slice(-12);
@@ -60,5 +52,4 @@ export function splitLinks(text: string): TextPart[] {
   return parts;
 }
 
-/* Naše vlastní domény – bez upozornění */
 export const isOwnHost = (host: string) => host === 'qero.chat' || host.endsWith('.qero.chat');

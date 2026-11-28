@@ -4,8 +4,8 @@ export type Screen = 'auth' | 'chat' | 'settings';
 export type Theme = 'dark' | 'light';
 
 export interface Badge {
-  icon: string;   // emoji NEBO URL obrázku
-  title: string;  // tooltip při najetí
+  icon: string;
+  title: string;
 }
 
 export interface User {
@@ -18,8 +18,8 @@ export interface User {
   memberSince: string;
   status: Status;
   statusText: string;
-  deleted?: boolean;     // smazaný účet – zobrazuje se jako „Smazaný uživatel“
-  friendCode?: string;   // kód přítele „QX7K-4MD2“ – jen u vlastního profilu, podle něj si tě ostatní přidají
+  deleted?: boolean;
+  friendCode?: string;
 }
 
 export interface Contact extends User {
@@ -37,14 +37,14 @@ export interface Chat {
   name: string;
   global: boolean;
   unread: number;
-  icon: string | null;   // emoji NEBO URL; null = fallback na profilovku
+  icon: string | null;
 }
 
 export interface Message {
   id: string;
   dir: Dir;
   text: string;
-  createdAt: string;     // ISO string
+  createdAt: string;
   edited?: boolean;
 }
 

@@ -1,5 +1,4 @@
 :root, [data-theme="dark"] {
-    /* Stejné barvy jako landing page – plochá černá, jedna červená, bez záře */
     --bg: #0d0b0b; --panel: #151212; --panel2: #1c1818; --line: #2a2323; --line-strong: #3a3030;
     --text: #f1ecec; --muted: #a39696;
     --accent: #e5484d; --accent-hover: #f05a5f; --accent-soft: rgba(229,72,77,.12);
@@ -20,7 +19,6 @@
     --shadow-pop: 0 12px 32px rgba(0,0,0,.12);
 }
 
-/* ---------- SCROLLBARS & RESET ---------- */
 *, *::before, *::after {
     box-sizing: border-box;
 }
@@ -70,7 +68,6 @@ label > input, label > select { margin-top: 5px; }
 .btn.danger { color: var(--danger); border-color: rgba(255,99,105,.4); }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 
-/* Hlavní tlačítko (název třídy zůstal kvůli komponentám, gradient už ne) */
 .btn-gradient {
     width: 100%; margin-top: 6px; padding: 12px; border: 1px solid var(--accent); border-radius: 999px;
     color: #fff; font-weight: 600; font-size: 15px; cursor: pointer;
@@ -82,13 +79,11 @@ label > input, label > select { margin-top: 5px; }
 .screen { position: fixed; inset: 0; display: none; }
 .screen.active { display: flex; flex-direction: column; }
 
-/* ---------- WEBKIT SCROLLBARS ---------- */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--line-strong); }
 
-/* ---------- AUTH ---------- */
 #screen-auth { align-items: center; justify-content: center; }
 .auth-card {
     width: min(420px, 92vw); position: relative; z-index: 1;
@@ -123,7 +118,6 @@ label > input, label > select { margin-top: 5px; }
 .auth-hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 2px 10px; }
 .auth-hint a { color: var(--accent); }
 
-/* Odkazy na podmínky a GDPR (přihlášení, nastavení) */
 .legal-links {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px;
     margin-top: 20px; font-size: 12px; color: var(--muted);
@@ -140,7 +134,6 @@ label > input, label > select { margin-top: 5px; }
 .link-btn:hover { text-decoration: underline; }
 .link-btn:focus-visible, .inp-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-/* ---------- CHAT ---------- */
 .chat-header {
     display: flex; align-items: center; gap: 12px; padding: 12px 18px;
     border-bottom: 1px solid var(--line-strong);
@@ -163,7 +156,6 @@ label > input, label > select { margin-top: 5px; }
     font-size: 13px; font-weight: 600; text-align: center;
 }
 
-/* Beta poděkování – stejné místo jako offline lišta, nenápadnější */
 .beta-notice {
     display: flex; align-items: center; gap: 8px;
     padding: 7px 8px 7px 16px; background: var(--accent-soft);
@@ -252,13 +244,11 @@ label > input, label > select { margin-top: 5px; }
 
 .edited { opacity: .6; font-size: 12px; }
 
-/* Odkazy ve zprávách */
 .msg-link { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .msg.in .msg-link { color: var(--accent); }
 .msg.out .msg-link { color: inherit; }
 .msg-link:hover { text-decoration-thickness: 2px; }
 
-/* Dialog „Opouštíš QeroChat“ */
 .leave-text { font-size: 13px; color: var(--muted); margin: 0 0 8px; line-height: 1.5; }
 .leave-host { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
 .leave-url {
@@ -323,7 +313,6 @@ label > input, label > select { margin-top: 5px; }
     background: var(--panel2); color: var(--muted); font-size: 14px; text-align: center;
 }
 
-/* ---------- PROFIL PANEL ---------- */
 .profile-panel {
     width: 290px; flex: 0 0 auto; border-left: 1px solid var(--line);
     background: var(--panel); overflow-y: auto;
@@ -339,7 +328,6 @@ label > input, label > select { margin-top: 5px; }
 .pp-dot { position: absolute; bottom: 2px; right: 2px; width: 16px; height: 16px; border: 4px solid var(--panel); border-radius: 50%; }
 .pp-body h3 { margin-top: 10px; font-size: 18px; }
 
-/* ---------- BADGES ---------- */
 .pp-badges { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .pp-badge-wrap {
     position: relative; display: inline-flex; align-items: center; justify-content: center;
@@ -372,7 +360,6 @@ label > input, label > select { margin-top: 5px; }
     margin-top: 10px; border: 1px solid var(--line);
 }
 
-/* ---------- CONTACTS BAR ---------- */
 .contacts-wrap {
     border-top: 1px solid var(--line); padding: 14px clamp(14px, 4vw, 40px) 12px;
     background: var(--bg);
@@ -423,7 +410,6 @@ label > input, label > select { margin-top: 5px; }
 }
 [data-theme="light"] .orbit-tip { background: #fffc; }
 
-/* ---------- AVATARS ---------- */
 .avatar {
     position: relative; border-radius: 50%; overflow: hidden;
     background: var(--panel2);
@@ -447,7 +433,6 @@ label > input, label > select { margin-top: 5px; }
 
 .av-pp .ini { font-size: 28px; }
 
-/* ---------- CONTEXT MENU ---------- */
 #ctx-menu {
     position: fixed; z-index: 50; min-width: 190px; background: var(--panel);
     border: 1px solid var(--line-strong); border-radius: 16px; padding: 6px;
@@ -456,11 +441,9 @@ label > input, label > select { margin-top: 5px; }
 #ctx-menu button { display: flex; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; font-size: 14px; }
 #ctx-menu button:hover { background: var(--panel2); }
 #ctx-menu .ctx-note { padding: 6px 12px 4px; font-size: 12px; opacity: .65; }
-/* Odebraný z přátel: dá se mu psát, jen je kontakt ztlumený */
 .contact.not-friend .avatar { opacity: .55; filter: grayscale(.6); }
 #ctx-menu .ban { color: var(--danger); }
 
-/* ---------- SETTINGS ---------- */
 .top-bar { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line-strong); background: var(--header-bg); }
 .top-bar h2 { flex: 1; font-size: 17px; }
 .settings-scroll {
@@ -490,7 +473,6 @@ label > input, label > select { margin-top: 5px; }
 .req-item .who span { font-size: 12px; color: var(--muted); }
 .req-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
 
-/* ---------- TOAST & MODAL ---------- */
 #toast {
     position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
     background: var(--panel); border: 1px solid var(--line-strong); color: var(--text);
@@ -512,24 +494,37 @@ label > input, label > select { margin-top: 5px; }
 .char-count.over { color: var(--danger); font-weight: 700; }
 input.inp-over, input.inp-over:focus { border-color: var(--danger); }
 
-/* ---------- RESPONSIVE BREAKPOINTS ---------- */
 @media (max-width: 1100px) { .profile-panel { display: none; } }
 @media (max-width: 820px) { .chats-sidebar { display: none; } }
 @media (max-width: 640px) { .contact, .contact .avatar { width: 54px; height: 54px; } }
 [role="dialog"]:focus { outline: none; }
 
-/* Ořez profilovky / banneru: obrázek vždy celý a uprostřed dialogu */
 .crop-area { display: flex; justify-content: center; align-items: center; margin-bottom: 15px; }
 .crop-area .ReactCrop { max-width: 100%; }
-/* Vodítka středu přes celý obrázek (jako v grafických editorech) */
 .crop-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
 .crop-guide { position: absolute; pointer-events: none; z-index: 5; background: #2ee6ff; box-shadow: 0 0 3px rgba(0,0,0,.6); }
 .crop-guide-v { top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); }
 .crop-guide-h { left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); }
-/* Vyšší specifičnost než .ReactCrop__child-wrapper > img z knihovny, jinak by obrázek zabral celou šířku */
 .crop-area .ReactCrop .crop-img {
     display: block; width: auto; height: auto; margin: 0 auto;
     max-width: min(100%, 560px); max-height: min(40vh, 380px);
 }
-/* Dialog se vždy vejde do okna, při malé výšce se posune obsah dialogu, ne stránka */
 .crop-dialog { width: max-content; max-width: min(90vw, 640px); max-height: 90vh; overflow: auto; }
+
+.tour { position: fixed; inset: 0; z-index: 10000; }
+.tour-hole {
+    position: fixed; border-radius: var(--radius-sm); pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.65); outline: 2px solid var(--accent); outline-offset: 2px;
+    transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease;
+}
+.tour-bubble {
+    position: fixed; background: var(--panel); border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 14px 16px;
+    transition: top .25s ease, left .25s ease;
+}
+.tour-bubble p { font-size: 14px; line-height: 1.45; margin: 0 0 12px; }
+.tour-foot { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.tour-count { margin-right: auto; font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+    .tour-hole, .tour-bubble { transition: none; }
+}

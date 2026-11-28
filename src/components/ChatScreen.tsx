@@ -9,6 +9,14 @@ import Avatar from './Avatar';
 import BetaNotice from './BetaNotice';
 import { LeaveDialog, LinkText } from './LinkText';
 import Orbit from './Orbit';
+import Tour, { isTourDone, type TourStep } from './Tour';
+
+const TOUR_STEPS: TourStep[] = [
+  { selector: '.contacts-wrap', text: 'Svůj seznam kontaktů vidíš dole, tak na co čekáš?' },
+  { selector: '.chats-sidebar', text: 'S každým kontaktem můžeš mít víc chatů. Nový přidáš přes +.' },
+  { selector: '#btn-settings', text: 'Svůj profil upravuješ v nastavení. Je čas na tuning!' },
+  { selector: '.composer', text: 'Klikni na kontakt, nebo chat a zprávy posíláš tady.' },
+];
 import { useDialog } from '../hooks/useDialog';
 
 interface PendingInfo { id: string; chatId: string; status: 'sending' | 'failed'; }
@@ -50,7 +58,6 @@ const EMOJIS = ['😀', '😂', '😍', '👍', '🙏', '🎉', '❤️', '😎'
 
 const isUrlish = (s: string) => /^(https?:|data:|\/)/i.test(s);
 
-/* Ikona chatu: bezpečný obrázek, nebo emoji, jinak záložní obsah */
 function ChatIcon({ icon, fallback }: { icon: string | null; fallback: ReactNode }) {
   const src = safeImageUrl(icon);
   if (src) return <img className="chat-ico-img" src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />;
@@ -60,7 +67,6 @@ function ChatIcon({ icon, fallback }: { icon: string | null; fallback: ReactNode
   return <>{fallback}</>;
 }
 
-/* Odznak na profilu: obrázek, nebo emoji */
 function BadgeIcon({ icon, title }: { icon: string; title: string }) {
   const src = safeImageUrl(icon);
   if (src) return <img className="pp-badge-img" src={src} alt={title} referrerPolicy="no-referrer" loading="lazy" />;
@@ -69,7 +75,6 @@ function BadgeIcon({ icon, title }: { icon: string; title: string }) {
 }
 
 export default function ChatScreen(p: Props) {
-  /* ---------- stav ---------- */
   const [text, setText] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [modal, setModal] = useState<'create' | 'rename' | null>(null);
@@ -80,25 +85,28 @@ export default function ChatScreen(p: Props) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreServer, setHasMoreServer] = useState(true);
   const [chatLimit, setChatLimit] = useState(PAGE);
-  const [actionsFor, setActionsFor] = useState<string | null>(null); // mobil: akce u zprávy po klepnutí
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => {
+    if (isTourDone()) return;
+    const t = setTimeout(() => setTourOpen(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
 
-  /* ---------- refy ---------- */
   const boxRef = useRef<HTMLElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
-  const stickRef = useRef(true);              // jsme u konce seznamu zpráv?
-  const keepDistRef = useRef<number | null>(null); // vzdálenost od dna před načtením starších
+  const stickRef = useRef(true);
+  const keepDistRef = useRef<number | null>(null);
   const loadingRef = useRef(false);
   const typingTimerRef = useRef<number | undefined>(undefined);
   const typingSentAtRef = useRef(0);
 
-  /* ---------- odvozená data ---------- */
   const rawChat = p.chats.find(c => String(c.id) === String(p.activeChat)) ?? null;
   const rawContact = rawChat ? (p.contacts.find(c => String(c.id) === String(rawChat.contactId)) ?? null) : null;
   const chat = rawContact?.blocked ? null : rawChat;
   const contact = rawContact?.blocked ? null : rawContact;
   const chatId = chat?.id ?? null;
 
-  // Odebrání z přátel psaní nezakazuje (na rozdíl od blokace) – omezuje jen blokace a smazaný účet
   const isRestricted = Boolean(contact?.blockedMe || contact?.deleted);
   const selectedData = p.selectedContact
       ? p.contacts.find(c => String(c.id) === String(p.selectedContact))
@@ -122,13 +130,9 @@ export default function ChatScreen(p: Props) {
     if (p.typing[ch.id]) contactTyping[ch.contactId] = true;
   }
 
-  /* chatIdRef: ověří, že asynchronní načtení patří stále aktivnímu chatu */
   const chatIdRef = useRef<string | null>(chatId);
   chatIdRef.current = chatId;
 
-  /* ---------- efekty ---------- */
-
-  // Přepnutí chatu: vždy na konec, reset stránkování, zrušení psaní
   useEffect(() => {
     stickRef.current = true;
     keepDistRef.current = null;
@@ -143,12 +147,10 @@ export default function ChatScreen(p: Props) {
         p.onTyping(chatId, false);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
 
   useEffect(() => { setChatLimit(PAGE); }, [p.selectedContact]);
 
-  // Posun na konec, nebo zachování pozice při načtení starších zpráv
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
@@ -160,7 +162,6 @@ export default function ChatScreen(p: Props) {
     if (stickRef.current) el.scrollTop = el.scrollHeight;
   }, [chatId, firstId, lastId]);
 
-  // Zavření výběru emoji kliknutím mimo
   useEffect(() => {
     if (!emojiOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -170,14 +171,10 @@ export default function ChatScreen(p: Props) {
     return () => document.removeEventListener('mousedown', onDown);
   }, [emojiOpen]);
 
-  // Modal: Esc zavře, fokus zůstává uvnitř, po zavření se vrátí
   const modalRef = useRef<HTMLFormElement>(null);
   useDialog(modalRef, Boolean(modal), () => setModal(null));
 
-  // Odkaz čekající na potvrzení „Opouštíš QeroChat“
   const [leaveUrl, setLeaveUrl] = useState<string | null>(null);
-
-  /* ---------- scroll a stránkování ---------- */
 
   const loadMore = async () => {
     if (!chat || loadingRef.current || !hasMoreServer) return;
@@ -213,8 +210,6 @@ export default function ChatScreen(p: Props) {
     }
   };
 
-  /* ---------- psaní ---------- */
-
   const handleTyping = () => {
     if (!chat) return;
     const id = chat.id;
@@ -229,8 +224,6 @@ export default function ChatScreen(p: Props) {
       p.onTyping(id, false);
     }, TYPING_STOP_MS);
   };
-
-  /* ---------- odeslání a úpravy zpráv ---------- */
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -285,8 +278,6 @@ export default function ChatScreen(p: Props) {
     );
   };
 
-  /* ---------- chaty ---------- */
-
   const openCreate = () => {
     if (!p.selectedContact) { toast('Nejdřív vyber kontakt dole.'); return; }
     if (selectedRestricted) { toast('S tímto uživatelem nelze spravovat chaty.'); return; }
@@ -328,7 +319,6 @@ export default function ChatScreen(p: Props) {
   const onPickFile = async (file: File) => {
     setUploading(true);
     try {
-      // čtverec 64–512 px jako JPEG – backend jiné rozměry ani WebP/průhlednost nepřijme
       setMIcon(await uploadFile(await squareIcon(file), 'CHAT_ICON'));
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Nahrání selhalo.');
@@ -342,8 +332,6 @@ export default function ChatScreen(p: Props) {
     if (chat.global) { toast('Obecný chat nejde smazat.'); return; }
     if (window.confirm(`Smazat chat „${chat.name}“?`)) p.onDeleteChat(chat.id);
   };
-
-  /* ---------- render ---------- */
 
   return (
       <div id="screen-chat" className="screen active">
@@ -389,7 +377,6 @@ export default function ChatScreen(p: Props) {
           <button className="btn small" onClick={p.onLogout}>Odhlásit</button>
         </header>
 
-        {/* Stejné místo: offline hláška má přednost, jinak beta poděkování – nikdy obě naráz */}
         {!p.online ? (
             <div className="offline-banner" role="status">
               📴 Jsi offline. Zprávy se odešlou automaticky, až se připojíš.
@@ -632,7 +619,7 @@ export default function ChatScreen(p: Props) {
             onBlock={p.onBlock}
         />
 
-        {/* key → při dalším odkazu se dialog vykreslí znovu (vynuluje se zaškrtnutí) */}
+        {tourOpen && <Tour steps={TOUR_STEPS} onDone={() => setTourOpen(false)} />}
         <LeaveDialog key={leaveUrl ?? ''} href={leaveUrl} onClose={() => setLeaveUrl(null)} />
 
         {modal && (

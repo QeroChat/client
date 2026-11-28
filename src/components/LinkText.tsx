@@ -18,18 +18,17 @@ function trustHost(host: string) {
   try {
     const list = readTrusted();
     if (!list.includes(host)) localStorage.setItem(LS_TRUSTED, JSON.stringify([...list, host]));
-  } catch { /* bez úložiště se prostě budeme ptát dál */ }
+  } catch {}
 }
 
 const openExternal = (href: string) => window.open(href, '_blank', 'noopener,noreferrer');
 
-/* Text zprávy s klikacími odkazy. Klik na odkaz nejdřív ukáže upozornění (onOpen). */
 export function LinkText({ text, onOpen }: { text: string; onOpen: (href: string) => void }) {
   const parts = useMemo(() => splitLinks(text), [text]);
 
   const handle = (e: MouseEvent, href: string) => {
     e.preventDefault();
-    e.stopPropagation(); // klik na odkaz nemá otevírat akce bubliny
+    e.stopPropagation();
     const host = new URL(href).hostname;
     if (isOwnHost(host) || readTrusted().includes(host)) openExternal(href);
     else onOpen(href);
@@ -46,7 +45,6 @@ export function LinkText({ text, onOpen }: { text: string; onOpen: (href: string
                 target="_blank"
                 rel="noopener noreferrer nofollow ugc"
                 onClick={e => handle(e, p.href)}
-                // prostřední tlačítko by jinak upozornění obešlo
                 onAuxClick={e => { if (e.button === 1) handle(e, p.href); }}
             >
               {p.label}
@@ -56,7 +54,6 @@ export function LinkText({ text, onOpen }: { text: string; onOpen: (href: string
   );
 }
 
-/* Upozornění před opuštěním aplikace – ochrana proti phishingu v chatu */
 export function LeaveDialog({ href, onClose }: { href: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [trust, setTrust] = useState(false);
@@ -64,7 +61,6 @@ export function LeaveDialog({ href, onClose }: { href: string | null; onClose: (
 
   if (!href) return null;
   const url = new URL(href);
-  // URL API převádí mezinárodní domény na punycode (xn--) → podvržené znaky jsou vidět
   const suspicious = url.hostname.split('.').some(l => l.startsWith('xn--'));
 
   const go = () => {

@@ -15,6 +15,7 @@ import {
 type CropKind = 'PROFILE_PICTURE' | 'BANNER';
 const CROP_ASPECT: Record<CropKind, number> = { PROFILE_PICTURE: 1, BANNER: BANNER_ASPECT };
 import Avatar from './Avatar';
+import { resetTour } from './Tour';
 import { useDialog } from '../hooks/useDialog';
 
 interface Props {
@@ -37,7 +38,6 @@ interface Props {
   onTokenRefresh: (token: string) => void;
 }
 
-/* Přichycení ke středu (v % obrázku): blízko středu se výřez „cvakne“ přesně doprostřed */
 const SNAP_PCT = 2;
 const CENTER_EPS = 0.05;
 
@@ -50,7 +50,6 @@ function cropCentering(c: Crop | undefined) {
 }
 
 function snapToCenter(next: Crop, prev: Crop | undefined): Crop {
-  // Přichytávat jen při posouvání – při změně velikosti by výřez uskakoval pod úchytem
   const moving = prev?.unit === '%'
       && Math.abs(prev.width - next.width) < 0.01 && Math.abs(prev.height - next.height) < 0.01;
   if (!moving) return next;
@@ -128,7 +127,6 @@ export default function SettingsScreen(p: Props) {
         avatar: p.user.avatar,
         banner: p.user.banner,
       });
-      // úspěch hlásí už saveProfile v App.tsx
     } catch (err: unknown) {
       setProfileErr(err instanceof Error ? err.message : 'Uložení profilu selhalo.');
     }
@@ -142,7 +140,6 @@ export default function SettingsScreen(p: Props) {
     api.changePassword(oldP, newP)
         .then(res => {
           setOldP(''); setNewP(''); setNewP2('');
-          // Staré tokeny backend zneplatnil – tahle relace pokračuje s novým
           if (res?.token) p.onTokenRefresh(res.token);
           toast('Heslo změněno ✔ Ostatní zařízení se budou muset přihlásit znovu.');
         })
@@ -166,10 +163,8 @@ export default function SettingsScreen(p: Props) {
         });
   };
 
-  // blob: URL místo data: – CSP v index.html povoluje img-src blob:, data: ne
   useEffect(() => () => { if (cropModalSrc) URL.revokeObjectURL(cropModalSrc); }, [cropModalSrc]);
 
-  /* Profilovka i banner jdou přes ořez → vždy JPEG v rozměrech, které backend přijme */
   const handleUpload = (file: File, fileType: CropKind) => {
     const err = sourceFileError(file);
     if (err) { toast(err); return; }
@@ -207,7 +202,6 @@ export default function SettingsScreen(p: Props) {
     const scaleX = image.naturalWidth / image.width;
     const scaleY = image.naturalHeight / image.height;
 
-    // crop může být v % (výchozí výřez) nebo v px (po přetažení) – převeď na px originálu
     const pct = crop.unit === '%';
     const cropX = pct ? (crop.x / 100) * image.naturalWidth : crop.x * scaleX;
     const cropY = pct ? (crop.y / 100) * image.naturalHeight : crop.y * scaleY;
@@ -215,10 +209,6 @@ export default function SettingsScreen(p: Props) {
     const cropH = pct ? (crop.height / 100) * image.naturalHeight : crop.height * scaleY;
     if (cropW <= 0 || cropH <= 0 || uploading) return;
 
-    // Výstup = skutečná velikost výřezu v mezích backendu. Velké fotky zmenšíme,
-    // malé zvětšíme jen na nutné minimum (jinak by je backend odmítl).
-    // (devicePixelRatio sem nepatří – ten řeší jen ostrost na displeji, ne velikost souboru,
-    //  a na telefonu s DPR 3 dělal z každé fotky 1200×1200.)
     let outW: number, outH: number;
     if (cropKind === 'PROFILE_PICTURE') {
       outW = outH = Math.round(clamp(Math.min(cropW, cropH), AVATAR_MIN, AVATAR_MAX));
@@ -279,6 +269,14 @@ export default function SettingsScreen(p: Props) {
           </section>
 
           <section className="card">
+            <h3>Nápověda</h3>
+            <p className="legal-text">Ztratil ses? Průvodce ti znovu ukáže, kde co najdeš.</p>
+            <button type="button" className="btn small" onClick={() => { resetTour(); p.onBack(); }}>
+              Znovu ukázat návod
+            </button>
+          </section>
+
+          <section className="card">
             <h3>Profil</h3>
             <div className="profile-row">
               <Avatar user={p.user} cls="av-lg" />
@@ -306,7 +304,7 @@ export default function SettingsScreen(p: Props) {
                     Změnit profilovku
                     <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e: ChangeEvent<HTMLInputElement>) => {
                       const f = e.target.files?.[0];
-                      e.target.value = ''; // ať jde vybrat stejný soubor znovu
+                      e.target.value = '';
                       if (f) handleUpload(f, 'PROFILE_PICTURE');
                     }} />
                   </label>
@@ -482,8 +480,6 @@ export default function SettingsScreen(p: Props) {
                 <p style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '15px' }}>
                   Označ oblast, kterou chceš vyříznout.
                 </p>
-
-                {/* Obrázek se vejde celý (bez posuvníků) a je vycentrovaný; výřez se počítá v %, takže zmenšení nevadí */}
                 <div className="crop-area">
                   <div className="crop-wrap">
                     <ReactCrop
@@ -499,7 +495,6 @@ export default function SettingsScreen(p: Props) {
                           className="crop-img"
                       />
                     </ReactCrop>
-                    {/* Vodítka jako v editorech: ukážou se, když je střed výřezu na středu obrázku */}
                     {centered.x && <span className="crop-guide crop-guide-v" aria-hidden="true" />}
                     {centered.y && <span className="crop-guide crop-guide-h" aria-hidden="true" />}
                   </div>

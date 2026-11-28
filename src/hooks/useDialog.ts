@@ -3,10 +3,6 @@ import { useEffect, useRef, type RefObject } from 'react';
 const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/*
- * Přístupný modal: Esc zavře, Tab cyklí jen uvnitř dialogu,
- * po otevření se fokus přesune dovnitř a po zavření vrátí zpět.
- */
 export function useDialog(ref: RefObject<HTMLElement>, open: boolean, onClose: () => void) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -17,7 +13,6 @@ export function useDialog(ref: RefObject<HTMLElement>, open: boolean, onClose: (
     const root = ref.current;
     const items = () => (root ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)) : []);
 
-    // autoFocus uvnitř dialogu má přednost
     if (root && !root.contains(document.activeElement)) (items()[0] ?? root).focus();
 
     const onKey = (e: KeyboardEvent) => {

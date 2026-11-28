@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import { SUPPORT_EMAIL } from '../utils';
 
-/*
- * Lišta s poděkováním za betu. Sedí na stejném místě jako hláška „Jsi offline“ a ChatScreen
- * vykreslí vždy jen jednu z nich (offline má přednost), takže se nikdy nepřekryjí.
- * Křížkem jde skrýt – zapamatuje se v prohlížeči (localStorage může být zakázané → pak jen do reloadu).
- */
 const LS_KEY = 'chatapp.betaNoticeHidden';
 
 function readHidden(): boolean {
@@ -22,7 +17,7 @@ export default function BetaNotice() {
 
   const hide = () => {
     setHidden(true);
-    try { localStorage.setItem(LS_KEY, '1'); } catch { /* jen do reloadu */ }
+    try { localStorage.setItem(LS_KEY, '1'); } catch {}
   };
 
   return (

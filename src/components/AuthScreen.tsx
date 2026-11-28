@@ -6,10 +6,8 @@ import {
 } from '../utils';
 import type { User } from '../types';
 
-// Zrušena možnost 'register' z typů formuláře
 type Form = 'login' | 'forgot' | 'reset' | 'invite';
 
-/* Potvrzení e-mailu spustit jen jednou (StrictMode v devu volá efekty dvakrát) */
 let confirmStarted = false;
 
 const IcoPerson = () => (
@@ -29,8 +27,6 @@ const IcoEye = ({ off }: { off: boolean }) => (
 );
 
 export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string, remember: boolean) => void }) {
-  /* odkaz z e-mailu (?reset=TOKEN / ?invite=TOKEN) → rovnou příslušný formulář.
-     Token už je z adresy smazaný (authLink.ts), držíme ho jen v paměti. */
   const [link] = useState(getAuthLink);
   const [form, setForm] = useState<Form>(() =>
       link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : 'login'
@@ -42,17 +38,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const [loginPass, setLoginPass] = useState('');
   const [loginErr, setLoginErr] = useState('');
   const [showLogin, setShowLogin] = useState(false);
-  const [remember, setRemember] = useState(false); // výchozí vypnuto – volba musí být aktivní souhlas
-
-  /* --- REGISTRACE ZAKOMENTOVÁNA PRO BETHU --- */
-  /*
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPass, setRegPass] = useState('');
-  const [regPass2, setRegPass2] = useState('');
-  const [regErr, setRegErr] = useState('');
-  const [showReg, setShowReg] = useState(false);
-  */
+  const [remember, setRemember] = useState(false);
 
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotErr, setForgotErr] = useState('');
@@ -70,7 +56,6 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const [inviteRemember, setInviteRemember] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // --- AUTOMATICKÉ POTVRZENÍ E-MAILU Z URL (?confirm-email=TOKEN) ---
   useEffect(() => {
     if (link?.kind !== 'confirm-email' || confirmStarted) return;
     confirmStarted = true;
@@ -80,7 +65,6 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
         .catch((err: unknown) => {
           setLoginErr(err instanceof Error ? err.message : 'Ověření e-mailu selhalo.');
         });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const errText = (e: unknown, fallback: string) =>
@@ -91,29 +75,12 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
     if (!loginEmail || !loginPass) { setLoginErr('Vyplň e-mail i heslo.'); return; }
     try {
       const res = await api.login(loginEmail, loginPass);
-      consumeAuthLink(); // přihlásil se jinak → odkaz z e-mailu už po odhlášení nenabízet
+      consumeAuthLink();
       onAuthed(res.user, res.token, remember);
     } catch (err) {
       setLoginErr(errText(err, 'Přihlášení selhalo.'));
     }
   };
-
-  /* --- REGISTRAČNÍ FUNKCE ZAKOMENTOVÁNA --- */
-  /*
-  const submitRegister = async (e: FormEvent) => {
-    e.preventDefault(); setRegErr('');
-    if (!regName || !regEmail) { setRegErr('Vyplň jméno i e-mail.'); return; }
-    if (regPass.length < 6) { setRegErr('Heslo musí mít aspoň 6 znaků.'); return; }
-    if (regPass !== regPass2) { setRegErr('Hesla se neshodují.'); return; }
-    try {
-      const res = await api.register(regName, regEmail, regPass);
-      onAuthed(res.user, res.token, true);
-      toast('Účet vytvořen 🎉');
-    } catch (err) {
-      setRegErr(errText(err, 'Registrace selhala.'));
-    }
-  };
-  */
 
   const submitForgot = async (e: FormEvent) => {
     e.preventDefault(); setForgotErr('');
@@ -151,7 +118,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
     setBusy(true);
     try {
       const res = await api.acceptInvite(inviteToken, inviteName.trim(), invitePass);
-      consumeAuthLink(); // pozvánka je použitá → po odhlášení už login, ne znovu pozvánka
+      consumeAuthLink();
       toast('Vítej v QeroChatu 🎉');
       onAuthed(res.user, res.token, inviteRemember);
     } catch (err) {
@@ -227,24 +194,8 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
                 </div>
                 <div className="form-err" role="alert">{loginErr}</div>
                 <button className="btn-gradient" type="submit">Přihlásit se</button>
-                {/* Odkaz na registraci byl odstraněn/zakomentován, protože v betě se uživatelé registrují přes webový waitlist */}
               </form>
           )}
-
-          {/* --- REGISTRAČNÍ FORMULÁŘ ZAKOMENTOVÁN --- */}
-          {/*
-          {form === 'register' && (
-              <form onSubmit={submitRegister} noValidate>
-                <div className="inp-wrap"><IcoPerson /><input type="text" value={regName} onChange={e => setRegName(e.target.value.trim())} placeholder="Jméno" /></div>
-                <div className="inp-wrap"><IcoMail /><input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value.trim())} placeholder="E-mail" /></div>
-                <div className="inp-wrap"><IcoLock /><input type={showReg ? 'text' : 'password'} value={regPass} onChange={e => setRegPass(e.target.value)} placeholder="Heslo (min. 6 znaků)" />{eye(showReg, () => setShowReg(s => !s))}</div>
-                <div className="inp-wrap"><IcoLock /><input type={showReg ? 'text' : 'password'} value={regPass2} onChange={e => setRegPass2(e.target.value)} placeholder="Heslo znovu" />{eye(showReg, () => setShowReg(s => !s))}</div>
-                <div className="form-err">{regErr}</div>
-                <button className="btn-gradient" type="submit">Vytvořit účet</button>
-                <p className="auth-switch">Už máš účet? <a onClick={() => setForm('login')}>Přihlas se</a></p>
-              </form>
-          )}
-          */}
 
           {form === 'forgot' && (
               <form onSubmit={submitForgot} noValidate>
