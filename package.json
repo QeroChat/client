@@ -1,5 +1,5 @@
 {
-  "name": "chat-app",
+  "name": "qero-client",
   "private": true,
   "version": "4.0.0",
   "type": "module",
@@ -17,7 +17,7 @@
   "devDependencies": {
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
-    "@vitejs/plugin-react": "^4.7.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "typescript": "^5.9.3",
     "vite": "^8.4.0"
   }
