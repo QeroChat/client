@@ -1,10 +1,11 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { api } from '../api';
 import { consumeAuthLink, getAuthLink } from '../authLink';
 import {
   NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, nameError, passwordError, toast,
 } from '../utils';
 import type { User } from '../types';
+import Turnstile, { CAPTCHA_MISSING, TURNSTILE_SITE_KEY, type TurnstileHandle } from './Turnstile';
 
 type Form = 'login' | 'forgot' | 'reset' | 'invite';
 
@@ -40,8 +41,14 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const [showLogin, setShowLogin] = useState(false);
   const [remember, setRemember] = useState(false);
 
+  const [loginCaptcha, setLoginCaptcha] = useState('');
+  const loginCaptchaRef = useRef<TurnstileHandle>(null);
+
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotErr, setForgotErr] = useState('');
+  const [forgotCaptcha, setForgotCaptcha] = useState('');
+  const forgotCaptchaRef = useRef<TurnstileHandle>(null);
+  const captchaTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 
   const [resetPass, setResetPass] = useState('');
   const [resetPass2, setResetPass2] = useState('');
@@ -73,24 +80,28 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const submitLogin = async (e: FormEvent) => {
     e.preventDefault(); setLoginErr('');
     if (!loginEmail || !loginPass) { setLoginErr('Vyplň e-mail i heslo.'); return; }
+    if (TURNSTILE_SITE_KEY && !loginCaptcha) { setLoginErr(CAPTCHA_MISSING); return; }
     try {
-      const res = await api.login(loginEmail, loginPass);
+      const res = await api.login(loginEmail, loginPass, loginCaptcha);
       consumeAuthLink();
       onAuthed(res.user, res.token, remember);
     } catch (err) {
       setLoginErr(errText(err, 'Přihlášení selhalo.'));
+      loginCaptchaRef.current?.reset();
     }
   };
 
   const submitForgot = async (e: FormEvent) => {
     e.preventDefault(); setForgotErr('');
     if (!forgotEmail) { setForgotErr('Vyplň e-mail.'); return; }
+    if (TURNSTILE_SITE_KEY && !forgotCaptcha) { setForgotErr(CAPTCHA_MISSING); return; }
     try {
-      await api.forgotPassword(forgotEmail);
+      await api.forgotPassword(forgotEmail, forgotCaptcha);
       toast('Pokud účet existuje, poslali jsme resetovací odkaz na ' + forgotEmail);
       setForm('login');
     } catch (err) {
       setForgotErr(errText(err, 'Odeslání selhalo.'));
+      forgotCaptchaRef.current?.reset();
     }
   };
 
@@ -192,6 +203,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
                   <label className="chk"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Zapamatuj si mě</label>
                   <button type="button" className="link-btn" onClick={() => setForm('forgot')}>Zapomenuté heslo?</button>
                 </div>
+                <Turnstile ref={loginCaptchaRef} action="login" theme={captchaTheme} onToken={setLoginCaptcha} />
                 <div className="form-err" role="alert">{loginErr}</div>
                 <button className="btn-gradient" type="submit">Přihlásit se</button>
               </form>
@@ -200,6 +212,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
           {form === 'forgot' && (
               <form onSubmit={submitForgot} noValidate>
                 <div className="inp-wrap"><IcoMail /><input type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="email" /></div>
+                <Turnstile ref={forgotCaptchaRef} action="forgot_password" theme={captchaTheme} onToken={setForgotCaptcha} />
                 <div className="form-err" role="alert">{forgotErr}</div>
                 <button className="btn-gradient" type="submit">Poslat resetovací odkaz</button>
                 <p className="auth-switch"><button type="button" className="link-btn" onClick={() => setForm('login')}>Zpět na přihlášení</button></p>

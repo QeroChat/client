@@ -5,4 +5,5 @@ interface ImportMetaEnv {
   readonly VITE_IMG_HOSTS?: string;
   readonly VITE_CSP_CONNECT?: string;
   readonly VITE_CSP_IMG?: string;
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type TouchEvent as RTouchEvent, type WheelEvent as RWheelEvent } from 'react';
+import { useEffect, useRef, useState, type TouchEvent as RTouchEvent, type WheelEvent as RWheelEvent } from 'react';
 import type { Contact } from '../types';
 import { visibleStatus, fmtBadge } from '../utils';
 import Avatar from './Avatar';
@@ -22,7 +22,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
   const pressTimerRef = useRef<number | undefined>(undefined);
   const pressedRef = useRef(false);
   const [menu, setMenu] = useState<{ contact: Contact; x: number; y: number } | null>(null);
-  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [sb, setSb] = useState({ left: 0, width: 100 });
 
   const visible = contacts.filter(c => !c.blocked && !(c.removed && c.deleted));
@@ -60,7 +59,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
   useEffect(() => () => window.clearTimeout(pressTimerRef.current), []);
 
   const openMenu = (c: Contact, x: number, y: number) => {
-    setTip(null);
     setMenu({
       contact: c,
       x: Math.min(x, window.innerWidth - MENU_W),
@@ -71,11 +69,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
   const onWheel = (e: RWheelEvent<HTMLDivElement>) => {
     const el = listRef.current;
     if (el) el.scrollLeft += e.deltaY;
-  };
-
-  const showTip = (e: RMouseEvent<HTMLButtonElement>, text: string) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setTip({ text, x: r.left + r.width / 2, y: r.top - 10 });
   };
 
   const startPress = (e: RTouchEvent<HTMLButtonElement>, c: Contact) => {
@@ -110,9 +103,8 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
         </div>
 
         <div className="contacts-bar" ref={listRef} role="radiogroup" aria-label="Kontakty"
-             onScroll={() => { updateSb(); setTip(null); }} onWheel={onWheel}>
+             onScroll={updateSb} onWheel={onWheel}>
           {visible.map(c => {
-            const tipText = c.name + (notFriend(c) ? ' · nejste přátelé' : (!c.blockedMe && c.statusText ? ' · ' + c.statusText : ''));
             return (
                 <button
                     key={c.id}
@@ -120,8 +112,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
                     role="radio"
                     aria-checked={activeId === c.id}
                     aria-label={c.name}
-                    onMouseEnter={e => showTip(e, tipText)}
-                    onMouseLeave={() => setTip(null)}
                     onClick={() => {
                       if (pressedRef.current) { pressedRef.current = false; return; }
                       onOpenChat(c.id);
@@ -142,6 +132,7 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
                       : <span className={'status-pip dot ' + visibleStatus(c)} />}
 
                   {c.unread > 0 && <span className="badge">{fmtBadge(c.unread)}</span>}
+                  <span className="contact-name" aria-hidden="true">{c.name}</span>
                 </button>
             );
           })}
@@ -151,10 +142,6 @@ export default function Orbit({ contacts, activeId, typing, onOpenChat, onBlock,
         <div className="scroll-line">
           <div className="scroll-thumb" style={{ left: sb.left + '%', width: sb.width + '%' }} />
         </div>
-
-        {tip && (
-            <div className="orbit-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div>
-        )}
 
         {menu && (
             <div id="ctx-menu" ref={menuRef} style={{ left: menu.x, top: menu.y }}>

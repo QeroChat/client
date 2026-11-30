@@ -124,9 +124,9 @@ export async function uploadFile(file: File, fileType: UploadFileType): Promise<
 }
 
 export const api = {
-  async login(email: string, password: string): Promise<AuthResponse> {
+  async login(email: string, password: string, captchaToken = ''): Promise<AuthResponse> {
     const data = await authFetch('/v1/auth/login', {
-      method: 'POST', body: JSON.stringify({ email: normEmail(email), password }),
+      method: 'POST', body: JSON.stringify({ email: normEmail(email), password, captchaToken }),
     }, true);
     return { token: data.token, user: { ...normalizeUser(data.user), email: data.user?.email ?? normEmail(email) } };
   },
@@ -143,16 +143,16 @@ export const api = {
     return normalizeUser(data.user);
   },
 
-  async register(name: string, email: string, password: string): Promise<AuthResponse> {
+  async register(name: string, email: string, password: string, captchaToken = ''): Promise<AuthResponse> {
     const data = await authFetch('/v1/auth/register', {
-      method: 'POST', body: JSON.stringify({ name, email, password }),
+      method: 'POST', body: JSON.stringify({ name, email, password, captchaToken }),
     });
     return { token: data.token, user: normalizeUser(data.user) };
   },
 
-  async forgotPassword(email: string): Promise<{ message: string }> {
+  async forgotPassword(email: string, captchaToken = ''): Promise<{ message: string }> {
     await authFetch('/v1/auth/forgot-password', {
-      method: 'POST', body: JSON.stringify({ email: normEmail(email) }),
+      method: 'POST', body: JSON.stringify({ email: normEmail(email), captchaToken }),
     });
     return { message: 'ok' };
   },

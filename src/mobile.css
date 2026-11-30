@@ -50,6 +50,7 @@
     .msg-content { max-width: 85%; }
 
     .contact, .contact .avatar { width: 54px; height: 54px; }
+    .contact-name { width: 66px; }
 
     .contacts-wrap { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 }

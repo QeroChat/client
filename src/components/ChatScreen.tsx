@@ -74,6 +74,17 @@ function BadgeIcon({ icon, title }: { icon: string; title: string }) {
   return <span className="pp-badge" aria-hidden="true">{icon}</span>;
 }
 
+const COMPOSER_MAX_H = 160;
+
+function autoGrow(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, COMPOSER_MAX_H) + 'px';
+  el.style.overflowY = el.scrollHeight > COMPOSER_MAX_H ? 'auto' : 'hidden';
+}
+
+const enterSends = () => !window.matchMedia('(pointer: coarse)').matches;
+
 export default function ChatScreen(p: Props) {
   const [text, setText] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -224,6 +235,9 @@ export default function ChatScreen(p: Props) {
       p.onTyping(id, false);
     }, TYPING_STOP_MS);
   };
+
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { autoGrow(composerRef.current); }, [text]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -456,13 +470,15 @@ export default function ChatScreen(p: Props) {
                               <div className="msg-content">
                                 {editing && String(editing.id) === String(m.id) ? (
                                     <div className="edit-row">
-                                      <input
+                                      <textarea
                                           value={editing.text}
                                           autoFocus
+                                          rows={1}
+                                          ref={autoGrow}
                                           aria-label="Upravit zprávu"
-                                          onChange={e => setEditing({ id: editing.id, text: e.target.value })}
+                                          onChange={e => { setEditing({ id: editing.id, text: e.target.value }); autoGrow(e.target); }}
                                           onKeyDown={e => {
-                                            if (e.key === 'Enter') { e.preventDefault(); saveEdit(); }
+                                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && enterSends()) { e.preventDefault(); saveEdit(); }
                                             if (e.key === 'Escape') setEditing(null);
                                           }}
                                       />
@@ -541,10 +557,18 @@ export default function ChatScreen(p: Props) {
                     )}
                   </div>
 
-                  <input
+                  <textarea
                       id="inp-send"
+                      ref={composerRef}
+                      rows={1}
                       value={text}
                       onChange={e => { setText(e.target.value); handleTyping(); }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && enterSends()) {
+                          e.preventDefault();
+                          e.currentTarget.form?.requestSubmit();
+                        }
+                      }}
                       autoComplete="off"
                       aria-label="Napiš zprávu"
                       placeholder={
