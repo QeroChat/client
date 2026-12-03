@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, Contact, FriendRequest, Message, Requests, Screen, Theme, User, WsEvent } from './types';
 import { DELETED_NAME, api, normalizeRequest, setAuthToken } from './api';
 import { getAuthLink } from './authLink';
+import { navigate, parseRoute, routePath, type Route } from './route';
 import { useOnline } from './hooks/useOnline';
 import { useMessageQueue } from './hooks/useMessageQueue';
 import { useWebSocket } from './hooks/useWebSocket';
@@ -94,6 +95,10 @@ export default function App() {
     }
   });
   const [wsToken, setWsToken] = useState<string | null>(null);
+  const [routeVersion, setRouteVersion] = useState(0);
+  const pendingRoute = useRef<Route | null>(parseRoute());
+  const replaceUrl = useRef(true);
+  const prevScreen = useRef<Screen>(screen);
 
   const seenMsgIds = useRef(new Set<string>());
   const typingTimers = useRef<Record<string, number>>({});
@@ -122,6 +127,29 @@ export default function App() {
     const hadUnread = ref.current.chats.some(c => sameId(c.id, chatId) && c.unread > 0);
     setChats(prev => prev.map(c => (sameId(c.id, chatId) && c.unread ? { ...c, unread: 0 } : c)));
     if (hadUnread) void api.markChatAsRead(chatId);
+  }, []);
+
+  const applyRoute = useCallback((route: Route, cs: Contact[], ch: Chat[]) => {
+    replaceUrl.current = true;
+    setRouteVersion(v => v + 1);
+    if (route.kind === 'settings') {
+      setScreen('settings');
+      return;
+    }
+    setScreen('chat');
+    const chat = route.kind === 'chat' ? ch.find(c => sameId(c.id, route.chatId)) : undefined;
+    if (!chat) {
+      setSelectedContact(null);
+      setActiveChat(null);
+      return;
+    }
+    const contact = cs.find(c => sameId(c.id, chat.contactId) || sameId(c.userId, chat.contactId));
+    setSelectedContact(contact ? String(contact.id) : String(chat.contactId));
+    setActiveChat(String(chat.id));
+    if (chat.unread > 0) {
+      setChats(prev => prev.map(c => (sameId(c.id, chat.id) ? { ...c, unread: 0 } : c)));
+      void api.markChatAsRead(String(chat.id));
+    }
   }, []);
 
   useEffect(() => {
@@ -154,6 +182,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f6f3f3' : '#0d0b0b');
     safeSet(localStorage, LS_THEME, theme);
   }, [theme]);
 
@@ -409,6 +438,9 @@ export default function App() {
       setChats(ch);
       setRequests(rq);
       setActiveChat(null);
+      const route = pendingRoute.current;
+      pendingRoute.current = null;
+      if (route) applyRoute(route, cs, ch);
       await Promise.all(ch.map(async c => {
         const msgs = msgsOf(await api.getMessages(c.id, undefined, myId));
         msgs.forEach(m => rememberId(String(m.id)));
@@ -417,8 +449,41 @@ export default function App() {
     } catch (err) {
       console.error('Chyba při načítání dat:', err);
       toast('Nepodařilo se načíst data. Zkus to znovu.');
+      if (pendingRoute.current) {
+        pendingRoute.current = null;
+        replaceUrl.current = true;
+        setRouteVersion(v => v + 1);
+      }
     }
-  }, [rememberId]);
+  }, [rememberId, applyRoute]);
+
+  const currentPath = useMemo(() => {
+    if (screen === 'auth') return '/login';
+    if (screen === 'settings') return '/me/settings';
+    return routePath(activeChat);
+  }, [screen, activeChat]);
+
+  useEffect(() => {
+    if (screen !== 'auth' && pendingRoute.current) return;
+    const replace = replaceUrl.current || prevScreen.current === 'auth' || screen === 'auth';
+    replaceUrl.current = false;
+    prevScreen.current = screen;
+    navigate(currentPath, replace);
+  }, [currentPath, screen, routeVersion]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const r = ref.current;
+      if (!r.user) {
+        replaceUrl.current = true;
+        setRouteVersion(v => v + 1);
+        return;
+      }
+      applyRoute(parseRoute(), r.contacts, r.chats);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [applyRoute]);
 
   useEffect(() => {
     const onUnauth = () => logout();
