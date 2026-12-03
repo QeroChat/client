@@ -42,6 +42,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const [remember, setRemember] = useState(false);
 
   const [loginCaptcha, setLoginCaptcha] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const loginCaptchaRef = useRef<TurnstileHandle>(null);
 
   const [forgotEmail, setForgotEmail] = useState('');
@@ -79,8 +80,11 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
 
   const submitLogin = async (e: FormEvent) => {
     e.preventDefault(); setLoginErr('');
+    if (loginBusy) return;
     if (!loginEmail || !loginPass) { setLoginErr('Vyplň e-mail i heslo.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.trim())) { setLoginErr('Pro přihlášení je potřeba zadat e-mail.'); return; }
     if (TURNSTILE_SITE_KEY && !loginCaptcha) { setLoginErr(CAPTCHA_MISSING); return; }
+    setLoginBusy(true);
     try {
       const res = await api.login(loginEmail, loginPass, loginCaptcha);
       consumeAuthLink();
@@ -88,12 +92,14 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
     } catch (err) {
       setLoginErr(errText(err, 'Přihlášení selhalo.'));
       loginCaptchaRef.current?.reset();
+      setLoginBusy(false);
     }
   };
 
   const submitForgot = async (e: FormEvent) => {
     e.preventDefault(); setForgotErr('');
     if (!forgotEmail) { setForgotErr('Vyplň e-mail.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forgotEmail.trim())) { setForgotErr('Zadej e-mail, který máš u účtu.'); return; }
     if (TURNSTILE_SITE_KEY && !forgotCaptcha) { setForgotErr(CAPTCHA_MISSING); return; }
     try {
       await api.forgotPassword(forgotEmail, forgotCaptcha);
@@ -170,16 +176,16 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
               <form onSubmit={submitInvite} noValidate>
                 <div className="inp-wrap">
                   <IcoPerson />
-                  <input type="text" value={inviteName} maxLength={NAME_MAX} onChange={e => setInviteName(e.target.value)} placeholder="Jméno (3–20 znaků)" aria-label="Jméno" autoComplete="nickname" autoFocus />
+                  <input id="invite-name" name="nickname" type="text" value={inviteName} maxLength={NAME_MAX} onChange={e => setInviteName(e.target.value)} placeholder="Jméno (3–20 znaků)" aria-label="Jméno" autoComplete="nickname" autoFocus />
                 </div>
                 <div className="inp-wrap">
                   <IcoLock />
-                  <input type={showInvite ? 'text' : 'password'} value={invitePass} maxLength={PASSWORD_MAX} onChange={e => setInvitePass(e.target.value)} placeholder={`Heslo (min. ${PASSWORD_MIN} znaků)`} aria-label="Heslo" autoComplete="new-password" />
+                  <input id="invite-password" name="new-password" type={showInvite ? 'text' : 'password'} value={invitePass} maxLength={PASSWORD_MAX} onChange={e => setInvitePass(e.target.value)} placeholder={`Heslo (min. ${PASSWORD_MIN} znaků)`} aria-label="Heslo" autoComplete="new-password" />
                   {eye(showInvite, () => setShowInvite(s => !s))}
                 </div>
                 <div className="inp-wrap">
                   <IcoLock />
-                  <input type={showInvite ? 'text' : 'password'} value={invitePass2} maxLength={PASSWORD_MAX} onChange={e => setInvitePass2(e.target.value)} placeholder="Heslo znovu" aria-label="Heslo znovu" autoComplete="new-password" />
+                  <input id="invite-password-confirm" name="confirm-password" type={showInvite ? 'text' : 'password'} value={invitePass2} maxLength={PASSWORD_MAX} onChange={e => setInvitePass2(e.target.value)} placeholder="Heslo znovu" aria-label="Heslo znovu" autoComplete="new-password" />
                 </div>
                 <p className="auth-hint">Heslo nepoužívej nikde jinde.</p>
                 <div className="auth-row">
@@ -197,24 +203,28 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
 
           {form === 'login' && (
               <form onSubmit={submitLogin} noValidate>
-                <div className="inp-wrap"><IcoPerson /><input type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="username" /></div>
-                <div className="inp-wrap"><IcoLock /><input type={showLogin ? 'text' : 'password'} value={loginPass} onChange={e => setLoginPass(e.target.value)} placeholder="Heslo" aria-label="Heslo" autoComplete="current-password" />{eye(showLogin, () => setShowLogin(s => !s))}</div>
+                <div className="inp-wrap"><IcoPerson /><input id="login-email" name="email" type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="username" /></div>
+                <div className="inp-wrap"><IcoLock /><input id="login-password" name="password" type={showLogin ? 'text' : 'password'} value={loginPass} onChange={e => setLoginPass(e.target.value)} placeholder="Heslo" aria-label="Heslo" autoComplete="current-password" />{eye(showLogin, () => setShowLogin(s => !s))}</div>
                 <div className="auth-row">
                   <label className="chk"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Zapamatuj si mě</label>
                   <button type="button" className="link-btn" onClick={() => setForm('forgot')}>Zapomenuté heslo?</button>
                 </div>
                 <Turnstile ref={loginCaptchaRef} action="login" theme={captchaTheme} onToken={setLoginCaptcha} />
                 <div className="form-err" role="alert">{loginErr}</div>
-                <button className="btn-gradient" type="submit">Přihlásit se</button>
+                <button className="btn-gradient" type="submit" disabled={loginBusy || (Boolean(TURNSTILE_SITE_KEY) && !loginCaptcha)}>
+                  {loginBusy ? 'Přihlašuji…' : TURNSTILE_SITE_KEY && !loginCaptcha ? 'Ověřuji, že nejsi robot…' : 'Přihlásit se'}
+                </button>
               </form>
           )}
 
           {form === 'forgot' && (
               <form onSubmit={submitForgot} noValidate>
-                <div className="inp-wrap"><IcoMail /><input type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="email" /></div>
+                <div className="inp-wrap"><IcoMail /><input id="forgot-email" name="email" type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="email" /></div>
                 <Turnstile ref={forgotCaptchaRef} action="forgot_password" theme={captchaTheme} onToken={setForgotCaptcha} />
                 <div className="form-err" role="alert">{forgotErr}</div>
-                <button className="btn-gradient" type="submit">Poslat resetovací odkaz</button>
+                <button className="btn-gradient" type="submit" disabled={Boolean(TURNSTILE_SITE_KEY) && !forgotCaptcha}>
+                  {TURNSTILE_SITE_KEY && !forgotCaptcha ? 'Ověřuji, že nejsi robot…' : 'Poslat resetovací odkaz'}
+                </button>
                 <p className="auth-switch"><button type="button" className="link-btn" onClick={() => setForm('login')}>Zpět na přihlášení</button></p>
               </form>
           )}
@@ -223,10 +233,10 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
               <form onSubmit={submitReset} noValidate>
                 <div className="inp-wrap">
                   <IcoLock />
-                  <input type={showReset ? 'text' : 'password'} value={resetPass} maxLength={PASSWORD_MAX} onChange={e => setResetPass(e.target.value)} placeholder={`Nové heslo (min. ${PASSWORD_MIN} znaků)`} aria-label="Nové heslo" autoComplete="new-password" />
+                  <input id="reset-password" name="new-password" type={showReset ? 'text' : 'password'} value={resetPass} maxLength={PASSWORD_MAX} onChange={e => setResetPass(e.target.value)} placeholder={`Nové heslo (min. ${PASSWORD_MIN} znaků)`} aria-label="Nové heslo" autoComplete="new-password" />
                   {eye(showReset, () => setShowReset(s => !s))}
                 </div>
-                <div className="inp-wrap"><IcoLock /><input type={showReset ? 'text' : 'password'} value={resetPass2} maxLength={PASSWORD_MAX} onChange={e => setResetPass2(e.target.value)} placeholder="Heslo znovu" aria-label="Nové heslo znovu" autoComplete="new-password" /></div>
+                <div className="inp-wrap"><IcoLock /><input id="reset-password-confirm" name="confirm-password" type={showReset ? 'text' : 'password'} value={resetPass2} maxLength={PASSWORD_MAX} onChange={e => setResetPass2(e.target.value)} placeholder="Heslo znovu" aria-label="Nové heslo znovu" autoComplete="new-password" /></div>
                 <div className="form-err" role="alert">{resetErr}</div>
                 <button className="btn-gradient" type="submit">Nastavit nové heslo</button>
                 <p className="auth-switch"><button type="button" className="link-btn" onClick={() => setForm('login')}>Zpět na přihlášení</button></p>
