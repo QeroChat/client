@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "QeroChat",
+  "short_name": "Qero",
+  "lang": "cs",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d0b0b",
+  "description": "Moderní chat od hráčů pro hráče.",
+  "theme_color": "#0d0b0b",
+  "icons": [
+    { "src": "/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
