@@ -4,7 +4,6 @@ import 'react-image-crop/dist/ReactCrop.css';
 
 import type { Contact, FriendRequest, Requests, Status, Theme, User } from '../types';
 import { api, uploadFile } from '../api';
-import { disablePush, enablePush, getPushState, type PushState } from '../push';
 import {
   NAME_MAX, PASSWORD_MAX, PRIVACY_URL, STATUS_TEXT_MAX, STATUS_CS, SUPPORT_EMAIL, TERMS_URL,
   nameError, passwordError, safeImageUrl, toast,
@@ -93,25 +92,6 @@ export default function SettingsScreen(p: Props) {
   const [cropKind, setCropKind] = useState<CropKind>('PROFILE_PICTURE');
   const [crop, setCrop] = useState<Crop>();
   const [uploading, setUploading] = useState(false);
-  const [pushState, setPushState] = useState<PushState>('unsupported');
-  const [pushBusy, setPushBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getPushState().then(s => { if (!cancelled) setPushState(s); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  const togglePush = async () => {
-    setPushBusy(true);
-    try {
-      setPushState(pushState === 'on' ? await disablePush() : await enablePush());
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Oznámení se nepodařilo zapnout. Zkus to prosím znovu.');
-    } finally {
-      setPushBusy(false);
-    }
-  };
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const cropDialogRef = useRef<HTMLDivElement>(null);
@@ -287,30 +267,6 @@ export default function SettingsScreen(p: Props) {
                 <option value="light">Světlý</option>
               </select>
             </label>
-          </section>
-
-          <section className="card">
-            <h3>Oznámení</h3>
-            {pushState === 'unsupported' && (
-                <p className="legal-text">
-                  Tvůj prohlížeč oznámení nepodporuje. Na iPhonu si nejdřív přidej Qero na plochu.
-                </p>
-            )}
-            {pushState === 'denied' && (
-                <p className="legal-text">
-                  Oznámení máš v prohlížeči zablokovaná. Povol je v nastavení webu u ikony zámku vedle adresy.
-                </p>
-            )}
-            {(pushState === 'on' || pushState === 'off') && (
-                <>
-                  <p className="legal-text">
-                    Dáme ti vědět o nových zprávách, chatech a žádostech o přátelství, i když máš Qero zavřené.
-                  </p>
-                  <button type="button" className="btn small" disabled={pushBusy} onClick={togglePush}>
-                    {pushState === 'on' ? 'Vypnout oznámení' : 'Zapnout oznámení'}
-                  </button>
-                </>
-            )}
           </section>
 
           <section className="card">
