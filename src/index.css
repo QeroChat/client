@@ -268,14 +268,19 @@ label > input, label > select { margin-top: 5px; }
 .msg .bubble.show-actions .msg-actions { display: flex; }
 
 .reply-quote {
-    display: flex; align-items: baseline; gap: 6px; max-width: 100%;
-    margin: 0 0 4px; padding: 2px 10px; font-size: 13px; color: var(--muted); text-align: left;
-    border-left: 2px solid var(--line-strong); border-radius: 0 6px 6px 0; background: transparent;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    width: 100%; max-width: 360px; min-width: 0; margin: 0 0 6px; padding: 5px 10px;
+    font-size: 13px; line-height: 1.35; text-align: left; white-space: normal; color: inherit;
+    border-left: 3px solid var(--accent); border-radius: 8px; background: rgba(0,0,0,.18);
+    cursor: pointer;
 }
-.msg.out .reply-quote { margin-left: auto; }
-.reply-quote:hover { color: var(--text); border-left-color: var(--accent); }
-.reply-quote-name { font-weight: 700; flex-shrink: 0; }
-.reply-quote-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.msg.in .reply-quote { background: rgba(127,127,127,.12); }
+.msg.out .reply-quote { border-left-color: rgba(255,255,255,.75); }
+.reply-quote:hover { background: rgba(0,0,0,.26); }
+.msg.in .reply-quote:hover { background: rgba(127,127,127,.2); }
+.reply-quote-name { font-weight: 700; }
+.msg.in .reply-quote-name { color: var(--accent); }
+.reply-quote-text { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
 .reply-quote-text.deleted { font-style: italic; }
 
 .msg.flash .bubble { animation: msg-flash 1.6s ease-out; }

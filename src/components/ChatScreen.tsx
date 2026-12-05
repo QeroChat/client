@@ -526,21 +526,6 @@ export default function ChatScreen(p: Props) {
                                   : contact ? <Avatar user={contact} cls="av-msg" /> : null}
 
                               <div className="msg-content">
-                                {m.replyTo && (
-                                    <button type="button" className="reply-quote" onClick={() => jumpTo(m.replyTo!.id)}>
-                                      <span className="reply-quote-name">{replyName(m.replyTo.authorId)}</span>
-                                      {m.replyTo.deleted
-                                          ? (
-                                              <span className="reply-quote-text deleted">Původní zpráva byla smazána</span>
-                                          )
-                                          : (
-                                              <span className="reply-quote-text">
-                                                {m.replyTo.text}
-                                                {m.replyTo.edited && <span className="edited"> (upraveno)</span>}
-                                              </span>
-                                          )}
-                                    </button>
-                                )}
                                 {editing && String(editing.id) === String(m.id) ? (
                                     <div className="edit-row">
                                       <textarea
@@ -563,12 +548,25 @@ export default function ChatScreen(p: Props) {
                                         className={'bubble' + (actionsFor === String(m.id) ? ' show-actions' : '')}
                                         onClick={!pendingIds.has(String(m.id))
                                             ? e => {
-                                              if ((e.target as HTMLElement).closest('.msg-actions')) return;
+                                              if ((e.target as HTMLElement).closest('.msg-actions, .reply-quote')) return;
                                               const id = String(m.id);
                                               setActionsFor(cur => (cur === id ? null : id));
                                             }
                                             : undefined}
                                     >
+                                      {m.replyTo && (
+                                          <button type="button" className="reply-quote" onClick={() => jumpTo(m.replyTo!.id)}>
+                                            <span className="reply-quote-name">{replyName(m.replyTo.authorId)}</span>
+                                            {m.replyTo.deleted
+                                                ? <span className="reply-quote-text deleted">Původní zpráva byla smazána</span>
+                                                : (
+                                                    <span className="reply-quote-text">
+                                                      {m.replyTo.text}
+                                                      {m.replyTo.edited && <span className="edited"> (upraveno)</span>}
+                                                    </span>
+                                                )}
+                                          </button>
+                                      )}
                                       <LinkText text={m.text} onOpen={setLeaveUrl} />
                                       {m.edited && <span className="edited"> (upraveno)</span>}
                                       {!pendingIds.has(String(m.id)) && (!isRestricted || mine) && (

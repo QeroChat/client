@@ -541,7 +541,8 @@ export default function App() {
       }));
     } catch (err) {
       console.error('Chyba při načítání dat:', err);
-      if ((err as { status?: number }).status !== 401) toast('Nepodařilo se načíst data. Zkus to znovu.');
+      if (!navigator.onLine) toast('Jsi offline. Zprávy se načtou, až se znovu připojíš.');
+      else if ((err as { status?: number }).status !== 401) toast('Nepodařilo se načíst data. Zkus to znovu.');
       if (pendingRoute.current) {
         pendingRoute.current = null;
         replaceUrl.current = true;
