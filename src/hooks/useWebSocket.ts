@@ -28,6 +28,9 @@ export function useWebSocket(
   const clientRef = useRef<Client | null>(null);
   const chatSubsRef = useRef(new Map<string, StompSubscription>());
   const lastAuthCheck = useRef(0);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+  const hasToken = Boolean(token);
 
   const chatIdsRef = useRef(chatIds);
   const onEventRef = useRef(onEvent);
@@ -60,11 +63,13 @@ export function useWebSocket(
   }, []);
 
   useEffect(() => {
-    if (!enabled || !token) return;
+    if (!enabled || !hasToken) return;
 
     const client = new Client({
       brokerURL: (API_BASE || window.location.origin).replace(/^http/, 'ws') + '/qero-websocket',
-      connectHeaders: { Authorization: 'Bearer ' + token },
+      beforeConnect: c => {
+        c.connectHeaders = { Authorization: 'Bearer ' + (tokenRef.current ?? '') };
+      },
       debug: str => {
         if (import.meta.env.DEV && !/authorization/i.test(str)) console.debug('🐛 [STOMP]', str);
       },
@@ -109,7 +114,7 @@ export function useWebSocket(
       clientRef.current = null;
       void client.deactivate();
     };
-  }, [enabled, token, syncChatSubs]);
+  }, [enabled, hasToken, syncChatSubs]);
 
   useEffect(() => {
     syncChatSubs();

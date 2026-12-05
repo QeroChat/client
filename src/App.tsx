@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Chat, Contact, FriendRequest, Message, Requests, Screen, Theme, User, WsEvent } from './types';
-import { DELETED_NAME, api, getAuthToken, normalizeRequest, setAuthToken } from './api';
+import type { Chat, Contact, FriendRequest, Message, ReplyRef, Requests, Screen, Theme, User, WsEvent } from './types';
+import { DELETED_NAME, api, getAuthToken, normalizeReply, normalizeRequest, onTokenChange, refreshSession, setAuthToken, tokenExpiresSoon } from './api';
 import { dropPushOnLogout, syncPush } from './push';
 import { getAuthLink } from './authLink';
 import { navigate, parseRoute, routePath, type Route } from './route';
@@ -84,9 +84,12 @@ const claimPending = (list: Message[], msg: Message): Message[] | null => {
   const idx = list.findIndex(m => isPendingId(String(m.id)) && m.dir === 'out' && sameText(m.text, msg.text));
   if (idx < 0) return null;
   const next = list.slice();
-  next[idx] = msg;
+  next[idx] = { ...msg, replyTo: msg.replyTo ?? list[idx].replyTo ?? null };
   return next;
 };
+
+const patchReplies = (list: Message[], targetId: string, patch: Partial<ReplyRef>): Message[] =>
+  list.map(m => (m.replyTo && sameId(m.replyTo.id, targetId) ? { ...m, replyTo: { ...m.replyTo, ...patch } } : m));
 
 interface TypingPayload {
   chatId: string;
@@ -121,6 +124,7 @@ export default function App() {
   const prevScreen = useRef<Screen>(screen);
 
   const seenMsgIds = useRef(new Set<string>());
+  const sessionActive = useRef(false);
   const typingTimers = useRef<Record<string, number>>({});
   const online = useOnline();
 
@@ -206,7 +210,8 @@ export default function App() {
     rememberId(String(server.id));
     setConversations(prev => {
       const list = prev[chatId] ?? [];
-      const sent: Message = { ...server, dir: 'out' as const };
+      const local = list.find(m => sameId(m.id, localId)) ?? list.find(m => sameId(m.id, server.id));
+      const sent: Message = { ...server, dir: 'out' as const, replyTo: server.replyTo ?? local?.replyTo ?? null };
       if (!list.some(m => sameId(m.id, localId))) {
         if (list.some(m => sameId(m.id, server.id)))
           return { ...prev, [chatId]: list.map(m => (sameId(m.id, server.id) ? sent : m)) };
@@ -296,7 +301,7 @@ export default function App() {
         const raw = ev as unknown as { authorId?: string };
         const authorId = raw.authorId ?? (ev.message as unknown as { authorId?: string }).authorId;
         const dir = me && sameId(authorId, me.id) ? 'out' : 'in';
-        const msg: Message = { ...ev.message, dir };
+        const msg: Message = { ...ev.message, dir, replyTo: normalizeReply((ev.message as { replyTo?: unknown }).replyTo) };
         const key = String(msg.id);
         if (seenMsgIds.current.has(key)) break;
         rememberId(key);
@@ -372,8 +377,8 @@ export default function App() {
         const chatId = String(ev.chatId);
         setConversations(prev => ({
           ...prev,
-          [chatId]: (prev[chatId] ?? []).map(m =>
-              sameId(m.id, ev.messageId) ? { ...m, text: ev.text, edited: true } : m),
+          [chatId]: patchReplies((prev[chatId] ?? []).map(m =>
+              sameId(m.id, ev.messageId) ? { ...m, text: ev.text, edited: true } : m), String(ev.messageId), { text: ev.text, edited: true }),
         }));
         break;
       }
@@ -382,7 +387,7 @@ export default function App() {
         const chatId = String(ev.chatId);
         setConversations(prev => ({
           ...prev,
-          [chatId]: (prev[chatId] ?? []).filter(m => !sameId(m.id, ev.messageId)),
+          [chatId]: patchReplies((prev[chatId] ?? []).filter(m => !sameId(m.id, ev.messageId)), String(ev.messageId), { deleted: true, edited: false, text: '' }),
         }));
         break;
       }
@@ -492,6 +497,8 @@ export default function App() {
 
   const logout = useCallback(() => {
     void dropPushOnLogout(getAuthToken());
+    void api.logout();
+    sessionActive.current = false;
     for (const key of [LS_SESSION, LS_TOKEN, LS_USER]) {
       safeRemove(localStorage, key);
       safeRemove(sessionStorage, key);
@@ -535,7 +542,8 @@ export default function App() {
       }));
     } catch (err) {
       console.error('Chyba při načítání dat:', err);
-      toast('Nepodařilo se načíst data. Zkus to znovu.');
+      if (!navigator.onLine) toast('Jsi offline. Zprávy se načtou, až se znovu připojíš.');
+      else if ((err as { status?: number }).status !== 401) toast('Nepodařilo se načíst data. Zkus to znovu.');
       if (pendingRoute.current) {
         pendingRoute.current = null;
         replaceUrl.current = true;
@@ -586,7 +594,12 @@ export default function App() {
   }, [applyRoute]);
 
   useEffect(() => {
-    const onUnauth = () => logout();
+    const onUnauth = () => {
+      if (!sessionActive.current) return;
+      sessionActive.current = false;
+      toast('Přihlášení vypršelo, přihlas se prosím znovu.');
+      logout();
+    };
     window.addEventListener('app-unauthorized', onUnauth);
     return () => window.removeEventListener('app-unauthorized', onUnauth);
   }, [logout]);
@@ -596,40 +609,66 @@ export default function App() {
     const remembered = localStorage.getItem(LS_SESSION) ?? sessionStorage.getItem(LS_SESSION);
     if (remembered !== '1') return;
 
+    let u: User | null = null;
     try {
       const raw = localStorage.getItem(LS_USER) ?? sessionStorage.getItem(LS_USER);
-      const u = raw ? (JSON.parse(raw) as User) : null;
-      const t = localStorage.getItem(LS_TOKEN) ?? sessionStorage.getItem(LS_TOKEN);
-      if (!u?.id || !t) { logout(); return; }
-      setUser(u);
-      setAuthToken(t);
-      setWsToken(t);
-      setScreen('chat');
-      void initApp(u.id);
+      u = raw ? (JSON.parse(raw) as User) : null;
     } catch {
-      logout();
+      u = null;
     }
+    if (!u?.id) { logout(); return; }
+    const restored = u;
+
+    let cancelled = false;
+    refreshSession()
+        .then(t => {
+          if (cancelled) return;
+          if (!t) {
+            toast('Přihlášení vypršelo, přihlas se prosím znovu.');
+            logout();
+            return;
+          }
+          sessionActive.current = true;
+          setUser(restored);
+          setScreen('chat');
+          void initApp(restored.id);
+        })
+        .catch(() => {
+          if (!cancelled) toast('Server neodpovídá. Zkus to prosím později.');
+        });
+    return () => { cancelled = true; };
   }, [initApp, logout]);
 
+  useEffect(() => {
+    for (const store of [localStorage, sessionStorage]) safeRemove(store, LS_TOKEN);
+    const off = onTokenChange(t => setWsToken(t));
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && sessionActive.current && tokenExpiresSoon()) {
+        void refreshSession().catch(() => null);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   const onAuthed = (u: User, t: string, remember: boolean) => {
+    sessionActive.current = true;
     const store = remember ? localStorage : sessionStorage;
     const other = remember ? sessionStorage : localStorage;
     for (const key of [LS_SESSION, LS_TOKEN, LS_USER]) safeRemove(other, key);
     safeSet(store, LS_SESSION, '1');
-    safeSet(store, LS_TOKEN, t);
     safeSet(store, LS_USER, JSON.stringify(u));
     setUser(u);
     setAuthToken(t);
-    setWsToken(t);
     setScreen('chat');
     void initApp(u.id);
   };
 
   const onTokenRefresh = useCallback((t: string) => {
-    const store = localStorage.getItem(LS_SESSION) ? localStorage : sessionStorage;
-    safeSet(store, LS_TOKEN, t);
     setAuthToken(t);
-    setWsToken(t);
   }, []);
 
   const openSettings = () => setScreen('settings');
@@ -655,7 +694,7 @@ export default function App() {
     openChat(list[0].id);
   };
 
-  const send = (text: string) => {
+  const send = (text: string, replyTo: ReplyRef | null = null) => {
     const chatId = activeChat;
     if (!chatId) return;
     const ch = chats.find(c => sameId(c.id, chatId));
@@ -667,9 +706,9 @@ export default function App() {
     const msgId = genId('mq');
     setConversations(prev => ({
       ...prev,
-      [chatId]: [...(prev[chatId] ?? []), { id: msgId, dir: 'out' as const, text, createdAt: new Date().toISOString() }],
+      [chatId]: [...(prev[chatId] ?? []), { id: msgId, dir: 'out' as const, text, createdAt: new Date().toISOString(), replyTo }],
     }));
-    queue.enqueue({ id: msgId, chatId, text });
+    queue.enqueue({ id: msgId, chatId, text, replyToId: replyTo?.id ?? null });
   };
 
   const createChat = async (name: string, icon: string | null) => {
@@ -745,15 +784,15 @@ export default function App() {
 
     setConversations(prev => ({
       ...prev,
-      [chatId]: (prev[chatId] ?? []).map(m => (sameId(m.id, msgId) ? { ...m, text, edited: true } : m)),
+      [chatId]: patchReplies((prev[chatId] ?? []).map(m => (sameId(m.id, msgId) ? { ...m, text, edited: true } : m)), msgId, { text, edited: true }),
     }));
     try {
       await api.editMessage(chatId, msgId, text);
     } catch {
       setConversations(prev => ({
         ...prev,
-        [chatId]: (prev[chatId] ?? []).map(m =>
-            sameId(m.id, msgId) ? { ...m, text: original.text, edited: original.edited } : m),
+        [chatId]: patchReplies((prev[chatId] ?? []).map(m =>
+            sameId(m.id, msgId) ? { ...m, text: original.text, edited: original.edited } : m), msgId, { text: original.text, edited: Boolean(original.edited) }),
       }));
       toast('Úprava zprávy se nepovedla.');
     }
@@ -768,7 +807,7 @@ export default function App() {
     }
     setConversations(prev => ({
       ...prev,
-      [chatId]: (prev[chatId] ?? []).filter(m => !sameId(m.id, msgId)),
+      [chatId]: patchReplies((prev[chatId] ?? []).filter(m => !sameId(m.id, msgId)), msgId, { deleted: true, edited: false, text: '' }),
     }));
     try {
       await api.deleteMessage(chatId, msgId);

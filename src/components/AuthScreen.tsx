@@ -9,6 +9,8 @@ import Turnstile, { CAPTCHA_MISSING, TURNSTILE_SITE_KEY, type TurnstileHandle } 
 
 type Form = 'login' | 'forgot' | 'reset' | 'invite';
 
+const AD_MODE = import.meta.env.VITE_AUTH_MODE === 'ad';
+
 let confirmStarted = false;
 
 const IcoPerson = () => (
@@ -30,7 +32,7 @@ const IcoEye = ({ off }: { off: boolean }) => (
 export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string, remember: boolean) => void }) {
   const [link] = useState(getAuthLink);
   const [form, setForm] = useState<Form>(() =>
-      link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : 'login'
+      AD_MODE ? 'login' : link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : 'login'
   );
   const resetToken = link?.kind === 'reset' ? link.token : '';
   const inviteToken = link?.kind === 'invite' ? link.token : '';
@@ -81,12 +83,18 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const submitLogin = async (e: FormEvent) => {
     e.preventDefault(); setLoginErr('');
     if (loginBusy) return;
-    if (!loginEmail || !loginPass) { setLoginErr('Vyplň e-mail i heslo.'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.trim())) { setLoginErr('Pro přihlášení je potřeba zadat e-mail.'); return; }
+    if (AD_MODE) {
+      if (!loginEmail || !loginPass) { setLoginErr('Vyplň uživatelské jméno i heslo.'); return; }
+    } else {
+      if (!loginEmail || !loginPass) { setLoginErr('Vyplň e-mail i heslo.'); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.trim())) { setLoginErr('Pro přihlášení je potřeba zadat e-mail.'); return; }
+    }
     if (TURNSTILE_SITE_KEY && !loginCaptcha) { setLoginErr(CAPTCHA_MISSING); return; }
     setLoginBusy(true);
     try {
-      const res = await api.login(loginEmail, loginPass, loginCaptcha);
+      const res = AD_MODE
+          ? await api.adLogin(loginEmail, loginPass, remember, loginCaptcha)
+          : await api.login(loginEmail, loginPass, remember, loginCaptcha);
       consumeAuthLink();
       onAuthed(res.user, res.token, remember);
     } catch (err) {
@@ -134,7 +142,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
     if (err) { setInviteErr(err); return; }
     setBusy(true);
     try {
-      const res = await api.acceptInvite(inviteToken, inviteName.trim(), invitePass);
+      const res = await api.acceptInvite(inviteToken, inviteName.trim(), invitePass, inviteRemember);
       consumeAuthLink();
       toast('Vítej v QeroChatu 🎉');
       onAuthed(res.user, res.token, inviteRemember);
@@ -166,7 +174,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
 
           <h1 className="auth-title">QeroChat</h1>
           <p className="auth-sub">
-            {form === 'login' && 'Vítej zpět! Přihlas se ke svému účtu.'}
+            {form === 'login' && (AD_MODE ? 'Testovací verze. Přihlas se účtem z Active Directory.' : 'Vítej zpět! Přihlas se ke svému účtu.')}
             {form === 'forgot' && 'Pošleme ti odkaz pro obnovu hesla.'}
             {form === 'reset' && 'Zadej nové heslo pro svůj účet.'}
             {form === 'invite' && 'Vítej v betě! Vyber si jméno a heslo a můžeš začít.'}
@@ -203,11 +211,13 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
 
           {form === 'login' && (
               <form onSubmit={submitLogin} noValidate>
-                <div className="inp-wrap"><IcoPerson /><input id="login-email" name="email" type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="username" /></div>
+                {AD_MODE
+                    ? <div className="inp-wrap"><IcoPerson /><input id="login-username" name="username" type="text" value={loginEmail} onChange={e => setLoginEmail(e.target.value.trim())} placeholder="Uživatelské jméno" aria-label="Uživatelské jméno v Active Directory" autoComplete="username" autoCapitalize="none" spellCheck={false} /></div>
+                    : <div className="inp-wrap"><IcoPerson /><input id="login-email" name="email" type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="username" /></div>}
                 <div className="inp-wrap"><IcoLock /><input id="login-password" name="password" type={showLogin ? 'text' : 'password'} value={loginPass} onChange={e => setLoginPass(e.target.value)} placeholder="Heslo" aria-label="Heslo" autoComplete="current-password" />{eye(showLogin, () => setShowLogin(s => !s))}</div>
                 <div className="auth-row">
                   <label className="chk"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Zapamatuj si mě</label>
-                  <button type="button" className="link-btn" onClick={() => setForm('forgot')}>Zapomenuté heslo?</button>
+                  {!AD_MODE && <button type="button" className="link-btn" onClick={() => setForm('forgot')}>Zapomenuté heslo?</button>}
                 </div>
                 <Turnstile ref={loginCaptchaRef} action="login" theme={captchaTheme} onToken={setLoginCaptcha} />
                 <div className="form-err" role="alert">{loginErr}</div>

@@ -40,12 +40,21 @@ export interface Chat {
   icon: string | null;
 }
 
+export interface ReplyRef {
+  id: string;
+  authorId: string | null;
+  text: string;
+  edited: boolean;
+  deleted: boolean;
+}
+
 export interface Message {
   id: string;
   dir: Dir;
   text: string;
   createdAt: string;
   edited?: boolean;
+  replyTo?: ReplyRef | null;
 }
 
 export interface FriendRequest {

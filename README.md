@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6" alt="TypeScript 5">
   <img src="https://img.shields.io/badge/Vite-8-646CFF" alt="Vite 8">
   <img src="https://img.shields.io/badge/WebSocket-STOMP-black" alt="WebSocket STOMP">
+  <img src="https://img.shields.io/badge/PWA-ano-5A0FC8" alt="PWA">
+  <img src="https://img.shields.io/badge/verze-1.1.0--beta-blue" alt="Verze 1.1.0-beta">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/licence-PolyForm%20Shield%201.0.0-lightgrey" alt="Licence PolyForm Shield 1.0.0"></a>
 </p>
 
@@ -28,13 +30,20 @@ Client je to, co uživatel vidí na `app.qero.chat`: přihlášení, seznam př�
 **Chat**
 - Víc chatů s jedním kontaktem, vlastní název a ikonka chatu
 - Posílání, úprava a mazání zpráv, načítání starší historie
+- Odpovědi na zprávy s citací, kliknutím na citaci se chat posune na původní zprávu
 - Indikátor psaní, online stav a počet nepřečtených zpráv
+- Červená čára „nové zprávy“ nad první nepřečtenou zprávou
 - Fronta zpráv při výpadku připojení, které se odešlou po obnovení
 - Varování před otevřením odkazu na cizí web
 
 **Přátelé**
 - Přidávání přes kód přítele, žádosti o přátelství
 - Blokování a odebírání kontaktů
+
+**Aplikace**
+- Instalace jako aplikace (PWA) na počítači i mobilu, vlastní ikona a okno
+- Odkazy přímo na chat (`/me/<id chatu>`), funkční tlačítka zpět a vpřed v prohlížeči
+- Načtení rozhraní i bez připojení, data se dotáhnou po obnovení sítě
 
 **Ostatní**
 - Tmavý a světlý vzhled
@@ -71,7 +80,15 @@ Produkční build:
 npm run build
 ```
 
-Výsledek je ve složce `dist/` a stačí ho servírovat jako statický web s přesměrováním všech cest na `index.html`.
+Výsledek je ve složce `dist/` a stačí ho servírovat jako statický web s přesměrováním všech cest na `index.html`. Web musí běžet přes **HTTPS**, jinak prohlížeč nepovolí instalaci aplikace (PWA) ani service worker.
+
+Service worker se registruje jen v produkčním buildu, v `npm run dev` neběží. PWA se dá lokálně vyzkoušet přes `npm run build` a `npm run preview`.
+
+Build pro testovací server (proměnné z `.env.test`):
+
+```bash
+npx vite build --mode test
+```
 
 ## Přispívání
 
