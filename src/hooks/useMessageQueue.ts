@@ -7,6 +7,7 @@ export interface PendingMsg {
   id: string;
   chatId: string;
   text: string;
+  replyToId?: string | null;
   status: 'sending' | 'failed';
 }
 
@@ -35,7 +36,7 @@ export function useMessageQueue(
         const next = queueRef.current.find(m => m.status === 'sending');
         if (!next) break;
         try {
-          const server = await api.sendMessage(next.chatId, next.text);
+          const server = await api.sendMessage(next.chatId, next.text, next.replyToId);
           onSentRef.current?.(next.chatId, next.id, server);
           commit(queueRef.current.filter(m => m.id !== next.id));
         } catch (err) {

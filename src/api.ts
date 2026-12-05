@@ -1,4 +1,4 @@
-import type { AuthResponse, Chat, Contact, FriendRequest, Message, Requests, User } from './types';
+import type { AuthResponse, Chat, Contact, FriendRequest, Message, ReplyRef, Requests, User } from './types';
 import { fmtDate, normalizeStatus, ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from './utils';
 
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
@@ -45,6 +45,18 @@ const normalizeChat = (c: any): Chat => ({
   icon: c.icon ?? c.iconUrl ?? null,
 });
 
+export const normalizeReply = (r: any): ReplyRef | null => {
+  if (!r || r.id == null) return null;
+  const deleted = Boolean(r.deleted ?? r.isDeleted) || r.text == null;
+  return {
+    id: String(r.id),
+    authorId: r.authorId ?? r.author?.id ?? null,
+    text: deleted ? '' : String(r.text),
+    edited: !deleted && Boolean(r.edited ?? r.isEdited),
+    deleted,
+  };
+};
+
 export async function authFetch(path: string, opts: RequestInit = {}, publicFlow = false) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
@@ -62,7 +74,9 @@ export async function authFetch(path: string, opts: RequestInit = {}, publicFlow
     if (res.status === 401) {
       if (!publicFlow) window.dispatchEvent(new CustomEvent('app-unauthorized'));
       const body = await res.json().catch(() => null);
-      throw new Error(body?.message ?? 'Neautorizováno');
+      const err = new Error(body?.message ?? 'Neautorizováno') as Error & { status?: number };
+      err.status = 401;
+      throw err;
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null);
@@ -288,14 +302,15 @@ export const api = {
       text: m.text,
       createdAt: m.createdAt,
       edited: m.edited ?? m.isEdited ?? false,
+      replyTo: normalizeReply(m.replyTo),
     }));
 
     return { messages, hasMore };
   },
 
-  async sendMessage(id: string, text: string): Promise<Message> {
+  async sendMessage(id: string, text: string, replyToId?: string | null): Promise<Message> {
     const data = await authFetch('/v1/conversations/' + id + '/messages', {
-      method: 'POST', body: JSON.stringify({ text }),
+      method: 'POST', body: JSON.stringify(replyToId ? { text, replyToId } : { text }),
     });
     return {
       id: data.id,
@@ -303,6 +318,7 @@ export const api = {
       text: data.text ?? text,
       createdAt: data.createdAt ?? new Date().toISOString(),
       edited: data.edited ?? data.isEdited ?? false,
+      replyTo: normalizeReply(data.replyTo),
     };
   },
 

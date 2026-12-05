@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type UIEvent as RUIEvent } from 'react';
-import type { Chat, Contact, Message, User } from '../types';
+import type { Chat, Contact, Message, ReplyRef, User } from '../types';
 import {
   STATUS_CS, fmtBadge, fmtDay, fmtTime, isValidChatIcon, safeImageUrl, toast, visibleStatus,
 } from '../utils';
@@ -41,7 +41,7 @@ interface Props {
   onOpenChat: (chatId: string) => void;
   onBlock: (contactId: string) => void;
   onRemoveFriend: (contactId: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, replyTo: ReplyRef | null) => void;
   onCreateChat: (name: string, icon: string | null) => void;
   onUpdateChat: (chatId: string, patch: Partial<Pick<Chat, 'name' | 'icon'>>) => void;
   onDeleteChat: (chatId: string) => void;
@@ -104,6 +104,7 @@ export default function ChatScreen(p: Props) {
     return () => clearTimeout(t);
   }, []);
   const [actionsFor, setActionsFor] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
 
   const boxRef = useRef<HTMLElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
@@ -150,6 +151,7 @@ export default function ChatScreen(p: Props) {
     keepDistRef.current = null;
     setHasMoreServer(true);
     setEditing(null);
+    setReplyTo(null);
     setEmojiOpen(false);
     setActionsFor(null);
     return () => {
@@ -162,6 +164,11 @@ export default function ChatScreen(p: Props) {
   }, [chatId]);
 
   useEffect(() => { setChatLimit(PAGE); }, [p.selectedContact]);
+
+  const replyGone = replyTo !== null && !all.some(m => String(m.id) === String(replyTo.id));
+  useEffect(() => {
+    if (replyGone) setReplyTo(null);
+  }, [replyGone]);
 
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -265,7 +272,37 @@ export default function ChatScreen(p: Props) {
     }
     setText('');
     stickRef.current = true;
-    p.onSend(t);
+    p.onSend(t, replyTo ? { id: String(replyTo.id), authorId: replyTo.dir === 'out' ? p.user.id : (contact?.userId ?? null), text: replyTo.text, edited: Boolean(replyTo.edited), deleted: false } : null);
+    setReplyTo(null);
+  };
+
+  const replyName = (authorId: string | null, dir?: Message['dir']) => {
+    if (dir === 'out' || (authorId && String(authorId) === String(p.user.id))) return p.user.name;
+    return contact?.name ?? '';
+  };
+
+  const startReply = (m: Message) => {
+    if (pendingIds.has(String(m.id))) {
+      toast('Zpráva se pořád odesílá, počkej.');
+      return;
+    }
+    setActionsFor(null);
+    setEditing(null);
+    setReplyTo(m);
+    composerRef.current?.focus();
+  };
+
+  const jumpTo = (id: string) => {
+    const el = boxRef.current?.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`);
+    if (!el) {
+      toast('Původní zpráva je moc stará, nebo byla smazaná.');
+      return;
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    window.setTimeout(() => el.classList.remove('flash'), 1600);
   };
 
   const startEdit = (m: Message) => {
@@ -274,6 +311,7 @@ export default function ChatScreen(p: Props) {
       return;
     }
     setActionsFor(null);
+    setReplyTo(null);
     setEditing({ id: m.id, text: m.text });
   };
 
@@ -482,12 +520,27 @@ export default function ChatScreen(p: Props) {
                                   <span>Nové zprávy</span>
                                 </div>
                             )}
-                            <div className={'msg ' + m.dir}>
+                            <div className={'msg ' + m.dir} data-msg-id={String(m.id)}>
                               {mine
                                   ? <Avatar user={p.user} cls="av-msg" />
                                   : contact ? <Avatar user={contact} cls="av-msg" /> : null}
 
                               <div className="msg-content">
+                                {m.replyTo && (
+                                    <button type="button" className="reply-quote" onClick={() => jumpTo(m.replyTo!.id)}>
+                                      <span className="reply-quote-name">{replyName(m.replyTo.authorId)}</span>
+                                      {m.replyTo.deleted
+                                          ? (
+                                              <span className="reply-quote-text deleted">Původní zpráva byla smazána</span>
+                                          )
+                                          : (
+                                              <span className="reply-quote-text">
+                                                {m.replyTo.text}
+                                                {m.replyTo.edited && <span className="edited"> (upraveno)</span>}
+                                              </span>
+                                          )}
+                                    </button>
+                                )}
                                 {editing && String(editing.id) === String(m.id) ? (
                                     <div className="edit-row">
                                       <textarea
@@ -508,7 +561,7 @@ export default function ChatScreen(p: Props) {
                                 ) : (
                                     <div
                                         className={'bubble' + (actionsFor === String(m.id) ? ' show-actions' : '')}
-                                        onClick={mine && !pendingIds.has(String(m.id))
+                                        onClick={!pendingIds.has(String(m.id))
                                             ? e => {
                                               if ((e.target as HTMLElement).closest('.msg-actions')) return;
                                               const id = String(m.id);
@@ -518,10 +571,17 @@ export default function ChatScreen(p: Props) {
                                     >
                                       <LinkText text={m.text} onOpen={setLeaveUrl} />
                                       {m.edited && <span className="edited"> (upraveno)</span>}
-                                      {mine && !pendingIds.has(String(m.id)) && (
+                                      {!pendingIds.has(String(m.id)) && (!isRestricted || mine) && (
                                           <span className="msg-actions">
-                                            <button title="Upravit" aria-label="Upravit zprávu" onClick={() => startEdit(m)}>✏️</button>
-                                            <button title="Smazat" aria-label="Smazat zprávu" onClick={() => removeMessage(m)}>🗑</button>
+                                            {!isRestricted && (
+                                                <button title="Odpovědět" aria-label="Odpovědět na zprávu" onClick={() => startReply(m)}>↩️</button>
+                                            )}
+                                            {mine && (
+                                                <>
+                                                  <button title="Upravit" aria-label="Upravit zprávu" onClick={() => startEdit(m)}>✏️</button>
+                                                  <button title="Smazat" aria-label="Smazat zprávu" onClick={() => removeMessage(m)}>🗑</button>
+                                                </>
+                                            )}
                                           </span>
                                       )}
                                     </div>
@@ -557,6 +617,22 @@ export default function ChatScreen(p: Props) {
                   🚫 {contact.name} si tě zablokoval(a). Zprávy si můžeš prohlížet, ale nemůžeš mu psát.
                 </div>
             ) : (
+                <>
+                {replyTo && chat && (
+                    <div className="reply-wrap">
+                    <div className="reply-bar">
+                      <div className="reply-bar-body">
+                        <span className="reply-bar-label">
+                          {replyTo.dir === 'out'
+                              ? 'Odpovídáš sám sobě'
+                              : <>Odpovídáš uživateli: <strong>{replyName(null, replyTo.dir)}</strong></>}
+                        </span>
+                        <span className="reply-bar-text">{replyTo.text}</span>
+                      </div>
+                      <button type="button" className="btn small" aria-label="Zrušit odpověď" onClick={() => setReplyTo(null)}>✖</button>
+                    </div>
+                    </div>
+                )}
                 <form className="composer" onSubmit={submit}>
                   <div className="emoji-wrap" ref={emojiRef}>
                     <button
@@ -588,6 +664,7 @@ export default function ChatScreen(p: Props) {
                           e.preventDefault();
                           e.currentTarget.form?.requestSubmit();
                         }
+                        if (e.key === 'Escape' && replyTo) setReplyTo(null);
                       }}
                       autoComplete="off"
                       aria-label="Napiš zprávu"
@@ -608,6 +685,7 @@ export default function ChatScreen(p: Props) {
                     Odeslat
                   </button>
                 </form>
+                </>
             )}
           </div>
 

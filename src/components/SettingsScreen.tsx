@@ -290,7 +290,6 @@ export default function SettingsScreen(p: Props) {
           </section>
 
           <section className="card">
-            {/* Návrh: "Oznámení" */}
             <h3>Oznámení</h3>
             {pushState === 'unsupported' && (
                 <p className="legal-text">

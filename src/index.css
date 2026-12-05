@@ -265,6 +265,37 @@ label > input, label > select { margin-top: 5px; }
 .msg .bubble:hover .msg-actions { display: flex; }
 .msg-actions button { font-size: 13px; padding: 2px 5px; border-radius: 6px; background: rgba(0,0,0,.35); }
 .msg-actions button:hover { background: rgba(0,0,0,.6); }
+.msg .bubble.show-actions .msg-actions { display: flex; }
+
+.reply-quote {
+    display: flex; align-items: baseline; gap: 6px; max-width: 100%;
+    margin: 0 0 4px; padding: 2px 10px; font-size: 13px; color: var(--muted); text-align: left;
+    border-left: 2px solid var(--line-strong); border-radius: 0 6px 6px 0; background: transparent;
+}
+.msg.out .reply-quote { margin-left: auto; }
+.reply-quote:hover { color: var(--text); border-left-color: var(--accent); }
+.reply-quote-name { font-weight: 700; flex-shrink: 0; }
+.reply-quote-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.reply-quote-text.deleted { font-style: italic; }
+
+.msg.flash .bubble { animation: msg-flash 1.6s ease-out; }
+@keyframes msg-flash {
+    0%, 30% { box-shadow: 0 0 0 3px var(--accent); }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+.reply-wrap { padding: 0 14px; width: 100%; }
+@media (min-width: 641px) {
+    .reply-wrap { padding: 0 64px; max-width: 1400px; margin: 0 auto; }
+}
+.reply-bar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    background: var(--panel2); border: 1px solid var(--line); border-bottom: none;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: 13px;
+}
+.reply-bar-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.reply-bar-label { color: var(--muted); }
+.reply-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edit-row { display: flex; align-items: flex-end; gap: 6px; }
 .edit-row textarea { flex: 1; }
 
