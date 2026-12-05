@@ -234,6 +234,9 @@ label > input, label > select { margin-top: 5px; }
 
 .day-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; color: var(--muted); font-size: 12px; }
 .day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.new-sep { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; color: var(--danger); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.new-sep::before { content: ""; flex: 1; height: 1px; background: var(--danger); }
+.new-sep span { padding: 1px 6px; border-radius: 4px; color: #fff; background: var(--danger); }
 
 .load-more {
     display: block; margin: 0 auto 10px; padding: 6px 14px;

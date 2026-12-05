@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, Contact, FriendRequest, Message, Requests, Screen, Theme, User, WsEvent } from './types';
-import { DELETED_NAME, api, normalizeRequest, setAuthToken } from './api';
+import { DELETED_NAME, api, getAuthToken, normalizeRequest, setAuthToken } from './api';
+import { dropPushOnLogout, syncPush } from './push';
 import { getAuthLink } from './authLink';
 import { navigate, parseRoute, routePath, type Route } from './route';
 import { useOnline } from './hooks/useOnline';
@@ -57,16 +58,34 @@ const merge = <T extends object>(base: T, patch: Record<string, unknown>): T => 
   return out as unknown as T;
 };
 
+const sameText = (a: string, b: string) => (a ?? '').trim() === (b ?? '').trim();
+
 const mergeFresh = (prev: Message[], fresh: Message[]): Message[] => {
   if (fresh.length === 0) return prev.filter(m => isPendingId(String(m.id)));
   const ids = new Set(fresh.map(m => String(m.id)));
+  const known = new Set(prev.map(m => String(m.id)));
+  const claimed = new Set<string>();
   const t = (m: Message) => new Date(m.createdAt).getTime();
   const oldest = Math.min(...fresh.map(t));
   const newest = Math.max(...fresh.map(t));
   const before = prev.filter(m => !ids.has(String(m.id)) && !isPendingId(String(m.id)) && t(m) < oldest);
   const after = prev.filter(m => !ids.has(String(m.id)) && !isPendingId(String(m.id)) && t(m) > newest);
-  const pending = prev.filter(m => isPendingId(String(m.id)));
+  const pending = prev.filter(m => {
+    if (!isPendingId(String(m.id))) return false;
+    const match = fresh.find(f => f.dir === 'out' && !known.has(String(f.id)) && !claimed.has(String(f.id)) && sameText(f.text, m.text));
+    if (!match) return true;
+    claimed.add(String(match.id));
+    return false;
+  });
   return [...before, ...fresh, ...after, ...pending];
+};
+
+const claimPending = (list: Message[], msg: Message): Message[] | null => {
+  const idx = list.findIndex(m => isPendingId(String(m.id)) && m.dir === 'out' && sameText(m.text, msg.text));
+  if (idx < 0) return null;
+  const next = list.slice();
+  next[idx] = msg;
+  return next;
 };
 
 interface TypingPayload {
@@ -86,6 +105,7 @@ export default function App() {
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const [newMark, setNewMark] = useState<{ chatId: string; count: number; msgId: string | null } | null>(null);
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       const t = localStorage.getItem(LS_THEME);
@@ -123,11 +143,30 @@ export default function App() {
     return r.screen === 'chat' && sameId(r.activeChat, chatId) && document.visibilityState === 'visible';
   }, []);
 
-  const markRead = useCallback((chatId: string) => {
-    const hadUnread = ref.current.chats.some(c => sameId(c.id, chatId) && c.unread > 0);
-    setChats(prev => prev.map(c => (sameId(c.id, chatId) && c.unread ? { ...c, unread: 0 } : c)));
-    if (hadUnread) void api.markChatAsRead(chatId);
+  const readTimers = useRef<Record<string, number>>({});
+
+  const noteUnread = useCallback((chatId: string, count: number) => {
+    if (count <= 0) return;
+    setNewMark(prev => {
+      if (prev && sameId(prev.chatId, chatId)) {
+        return prev.msgId ? prev : { ...prev, count: Math.max(prev.count, count) };
+      }
+      return { chatId, count, msgId: null };
+    });
   }, []);
+
+  const markRead = useCallback((chatId: string, force = false) => {
+    const unread = ref.current.chats.find(c => sameId(c.id, chatId))?.unread ?? 0;
+    const hadUnread = unread > 0;
+    noteUnread(chatId, unread);
+    setChats(prev => prev.map(c => (sameId(c.id, chatId) && c.unread ? { ...c, unread: 0 } : c)));
+    if (!hadUnread && !force) return;
+    window.clearTimeout(readTimers.current[chatId]);
+    readTimers.current[chatId] = window.setTimeout(() => {
+      delete readTimers.current[chatId];
+      void api.markChatAsRead(chatId);
+    }, hadUnread ? 0 : 500);
+  }, [noteUnread]);
 
   const applyRoute = useCallback((route: Route, cs: Contact[], ch: Chat[]) => {
     replaceUrl.current = true;
@@ -147,10 +186,11 @@ export default function App() {
     setSelectedContact(contact ? String(contact.id) : String(chat.contactId));
     setActiveChat(String(chat.id));
     if (chat.unread > 0) {
+      noteUnread(String(chat.id), chat.unread);
       setChats(prev => prev.map(c => (sameId(c.id, chat.id) ? { ...c, unread: 0 } : c)));
       void api.markChatAsRead(String(chat.id));
     }
-  }, []);
+  }, [noteUnread]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -167,8 +207,11 @@ export default function App() {
     setConversations(prev => {
       const list = prev[chatId] ?? [];
       const sent: Message = { ...server, dir: 'out' as const };
-      if (!list.some(m => sameId(m.id, localId)))
-        return { ...prev, [chatId]: [...list.filter(m => !sameId(m.id, server.id)), sent] };
+      if (!list.some(m => sameId(m.id, localId))) {
+        if (list.some(m => sameId(m.id, server.id)))
+          return { ...prev, [chatId]: list.map(m => (sameId(m.id, server.id) ? sent : m)) };
+        return { ...prev, [chatId]: [...list, sent] };
+      }
       const next = list
         .filter(m => !sameId(m.id, server.id))
         .map(m => (sameId(m.id, localId) ? sent : m));
@@ -179,6 +222,43 @@ export default function App() {
   const queue = useMessageQueue(online, handleSent);
   const queueClearRef = useRef(queue.clear);
   queueClearRef.current = queue.clear;
+
+  useEffect(() => {
+    if (newMark && !sameId(newMark.chatId, activeChat)) setNewMark(null);
+  }, [newMark, activeChat]);
+
+  useEffect(() => {
+    if (!newMark || newMark.msgId) return;
+    const list = conversations[newMark.chatId];
+    if (!list || list.length === 0) return;
+    const incoming = list.filter(m => m.dir === 'in' && !isPendingId(String(m.id)));
+    const first = incoming[Math.max(0, incoming.length - newMark.count)];
+    setNewMark(first ? { ...newMark, msgId: String(first.id) } : null);
+  }, [newMark, conversations]);
+
+  const newMarkId = newMark?.msgId ?? null;
+  useEffect(() => {
+    if (!newMarkId || screen !== 'chat') return;
+    let timer = 0;
+    const start = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'visible') timer = window.setTimeout(() => setNewMark(null), 400);
+    };
+    start();
+    document.addEventListener('visibilitychange', start);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', start);
+    };
+  }, [newMarkId, screen]);
+
+  const { pending: queuedMsgs, drop: dropQueued } = queue;
+  useEffect(() => {
+    const gone = queuedMsgs
+        .filter(p => !(conversations[p.chatId] ?? []).some(m => sameId(m.id, p.id)))
+        .map(p => p.id);
+    dropQueued(gone);
+  }, [conversations, queuedMsgs, dropQueued]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -224,11 +304,12 @@ export default function App() {
         setConversations(prev => {
           const list = prev[chatId] ?? [];
           if (list.some(m => sameId(m.id, key))) return prev;
-          return { ...prev, [chatId]: [...list, msg] };
+          const claimed = dir === 'out' ? claimPending(list, msg) : null;
+          return { ...prev, [chatId]: claimed ?? [...list, msg] };
         });
 
         if (dir === 'in') {
-          if (isViewing(chatId)) markRead(chatId);
+          if (isViewing(chatId)) markRead(chatId, true);
           else setChats(prev => prev.map(c => (sameId(c.id, chatId) ? { ...c, unread: (c.unread || 0) + 1 } : c)));
         }
         break;
@@ -381,6 +462,7 @@ export default function App() {
     const r = ref.current;
     const viewingId = r.screen === 'chat' && r.activeChat && document.visibilityState === 'visible'
         ? r.activeChat : null;
+    if (viewingId) noteUnread(viewingId, ch.find(c => sameId(c.id, viewingId))?.unread ?? 0);
     setChats(ch.map(c => (viewingId && sameId(c.id, viewingId) ? { ...c, unread: 0 } : c)));
     if (viewingId) void api.markChatAsRead(viewingId);
 
@@ -409,12 +491,15 @@ export default function App() {
   }
 
   const logout = useCallback(() => {
+    void dropPushOnLogout(getAuthToken());
     for (const key of [LS_SESSION, LS_TOKEN, LS_USER]) {
       safeRemove(localStorage, key);
       safeRemove(sessionStorage, key);
     }
     Object.values(typingTimers.current).forEach(id => window.clearTimeout(id));
     typingTimers.current = {};
+    Object.values(readTimers.current).forEach(id => window.clearTimeout(id));
+    readTimers.current = {};
     seenMsgIds.current.clear();
     queueClearRef.current();
     setAuthToken(null);
@@ -426,6 +511,7 @@ export default function App() {
     setChats([]);
     setConversations({});
     setTyping({});
+    setNewMark(null);
     setRequests({ incoming: [], outgoing: [] });
     setScreen('auth');
   }, []);
@@ -441,6 +527,7 @@ export default function App() {
       const route = pendingRoute.current;
       pendingRoute.current = null;
       if (route) applyRoute(route, cs, ch);
+      void syncPush();
       await Promise.all(ch.map(async c => {
         const msgs = msgsOf(await api.getMessages(c.id, undefined, myId));
         msgs.forEach(m => rememberId(String(m.id)));
@@ -483,6 +570,19 @@ export default function App() {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
+  }, [applyRoute]);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type !== 'qero-open' || typeof e.data.url !== 'string') return;
+      const r = ref.current;
+      if (!r.user) return;
+      window.history.pushState(null, '', e.data.url);
+      applyRoute(parseRoute(), r.contacts, r.chats);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
   }, [applyRoute]);
 
   useEffect(() => {
@@ -830,6 +930,7 @@ export default function App() {
                 reqBadge={requests.incoming.length}
                 online={online}
                 pendingMsgs={queue.pending}
+                newFromId={newMark && sameId(newMark.chatId, activeChat) ? newMark.msgId : null}
                 onRetryQueue={queue.retryFailed}
                 onTyping={sendTyping}
                 onOpenSettings={openSettings}

@@ -65,5 +65,10 @@ export function useMessageQueue(
 
   const clear = useCallback(() => commit([]), [commit]);
 
-  return { pending, enqueue, retryFailed, clear };
+  const drop = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    commit(queueRef.current.filter(m => !ids.includes(m.id)));
+  }, [commit]);
+
+  return { pending, enqueue, retryFailed, clear, drop };
 }

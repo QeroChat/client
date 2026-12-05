@@ -5,6 +5,7 @@ export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
 
 let authToken: string | null = null;
 export const setAuthToken = (t: string | null) => { authToken = t; };
+export const getAuthToken = () => authToken;
 
 export const normEmail = (e: string) => e.trim().toLowerCase();
 

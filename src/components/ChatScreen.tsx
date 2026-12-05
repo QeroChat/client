@@ -32,6 +32,7 @@ interface Props {
   reqBadge: number;
   online: boolean;
   pendingMsgs: PendingInfo[];
+  newFromId: string | null;
   onRetryQueue: () => void;
   onTyping: (chatId: string, isTyping: boolean) => void;
   onOpenSettings: () => void;
@@ -172,6 +173,20 @@ export default function ChatScreen(p: Props) {
     }
     if (stickRef.current) el.scrollTop = el.scrollHeight;
   }, [chatId, firstId, lastId]);
+
+  const scrolledMarkRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el || !p.newFromId || scrolledMarkRef.current === p.newFromId) return;
+    const sep = el.querySelector<HTMLElement>('.new-sep');
+    if (!sep) return;
+    scrolledMarkRef.current = p.newFromId;
+    const delta = sep.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    if (delta < 0) {
+      el.scrollTop += delta - 12;
+      stickRef.current = false;
+    }
+  }, [p.newFromId, lastId]);
 
   useEffect(() => {
     if (!emojiOpen) return;
@@ -462,6 +477,11 @@ export default function ChatScreen(p: Props) {
                       return (
                           <Fragment key={m.id}>
                             {newDay && <div className="day-sep"><span>{fmtDay(m.createdAt)}</span></div>}
+                            {p.newFromId === String(m.id) && (
+                                <div className="new-sep" role="separator">
+                                  <span>Nové zprávy</span>
+                                </div>
+                            )}
                             <div className={'msg ' + m.dir}>
                               {mine
                                   ? <Avatar user={p.user} cls="av-msg" />
