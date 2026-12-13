@@ -1,4 +1,4 @@
-export type AuthLinkKind = 'invite' | 'reset' | 'confirm-email';
+export type AuthLinkKind = 'invite' | 'reset' | 'confirm-email' | 'register';
 
 export interface AuthLink {
   kind: AuthLinkKind;
@@ -7,7 +7,7 @@ export interface AuthLink {
 
 function readAuthLink(): AuthLink | null {
   const params = new URLSearchParams(window.location.search);
-  const kinds: AuthLinkKind[] = ['invite', 'reset', 'confirm-email'];
+  const kinds: AuthLinkKind[] = ['invite', 'reset', 'confirm-email', 'register'];
   const kind = kinds.find(k => params.get(k));
   if (!kind) return null;
   const token = params.get(kind) ?? '';

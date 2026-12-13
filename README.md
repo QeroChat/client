@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Vite-8-646CFF" alt="Vite 8">
   <img src="https://img.shields.io/badge/WebSocket-STOMP-black" alt="WebSocket STOMP">
   <img src="https://img.shields.io/badge/PWA-ano-5A0FC8" alt="PWA">
-  <img src="https://img.shields.io/badge/verze-1.1.0--beta-blue" alt="Verze 1.1.0-beta">
+  <img src="https://img.shields.io/badge/verze-1.1.2--beta-blue" alt="Verze 1.1.2-beta">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/licence-PolyForm%20Shield%201.0.0-lightgrey" alt="Licence PolyForm Shield 1.0.0"></a>
 </p>
 

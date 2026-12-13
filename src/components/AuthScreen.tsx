@@ -2,12 +2,12 @@ import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { api } from '../api';
 import { consumeAuthLink, getAuthLink } from '../authLink';
 import {
-  NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, nameError, passwordError, toast,
+  NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL, TERMS_VERSION, nameError, passwordError, toast,
 } from '../utils';
 import type { User } from '../types';
 import Turnstile, { CAPTCHA_MISSING, TURNSTILE_SITE_KEY, type TurnstileHandle } from './Turnstile';
 
-type Form = 'login' | 'forgot' | 'reset' | 'invite';
+type Form = 'login' | 'register' | 'forgot' | 'reset' | 'invite';
 
 const AD_MODE = import.meta.env.VITE_AUTH_MODE === 'ad';
 
@@ -32,7 +32,7 @@ const IcoEye = ({ off }: { off: boolean }) => (
 export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string, remember: boolean) => void }) {
   const [link] = useState(getAuthLink);
   const [form, setForm] = useState<Form>(() =>
-      AD_MODE ? 'login' : link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : 'login'
+      AD_MODE ? 'login' : link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : link?.kind === 'register' ? 'register' : 'login'
   );
   const resetToken = link?.kind === 'reset' ? link.token : '';
   const inviteToken = link?.kind === 'invite' ? link.token : '';
@@ -65,6 +65,19 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
   const [showInvite, setShowInvite] = useState(false);
   const [inviteRemember, setInviteRemember] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPass, setRegPass] = useState('');
+  const [regPass2, setRegPass2] = useState('');
+  const [regTerms, setRegTerms] = useState(false);
+  const [regAge, setRegAge] = useState(false);
+  const [regNews, setRegNews] = useState(false);
+  const [regRemember, setRegRemember] = useState(false);
+  const [showReg, setShowReg] = useState(false);
+  const [regErr, setRegErr] = useState('');
+  const [regCaptcha, setRegCaptcha] = useState('');
+  const regCaptchaRef = useRef<TurnstileHandle>(null);
 
   useEffect(() => {
     if (link?.kind !== 'confirm-email' || confirmStarted) return;
@@ -101,6 +114,33 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
       setLoginErr(errText(err, 'Přihlášení selhalo.'));
       loginCaptchaRef.current?.reset();
       setLoginBusy(false);
+    }
+  };
+
+  const submitRegister = async (e: FormEvent) => {
+    e.preventDefault(); setRegErr('');
+    if (busy) return;
+    const err = nameError(regName)
+        ?? (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim()) ? 'Zadej platný e-mail.' : null)
+        ?? passwordError(regPass, regPass2)
+        ?? (!regTerms ? 'Pro registraci musíš souhlasit s podmínkami používání.' : null)
+        ?? (!regAge ? 'Pro registraci musíš mít alespoň 15 let (v SR 16 let), nebo souhlas zákonného zástupce.' : null);
+    if (err) { setRegErr(err); return; }
+    if (TURNSTILE_SITE_KEY && !regCaptcha) { setRegErr(CAPTCHA_MISSING); return; }
+    setBusy(true);
+    try {
+      const res = await api.register({
+        name: regName.trim(), email: regEmail, password: regPass,
+        agreeTerms: regTerms, ageConfirmed: regAge, agreeNews: regNews,
+        termsVersion: TERMS_VERSION, captchaToken: regCaptcha,
+      });
+      consumeAuthLink();
+      toast('Vítej v QeroChatu 🎉');
+      onAuthed(res.user, res.token, regRemember);
+    } catch (err) {
+      setRegErr(errText(err, 'Registrace selhala.'));
+      regCaptchaRef.current?.reset();
+      setBusy(false);
     }
   };
 
@@ -175,6 +215,7 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
           <h1 className="auth-title">QeroChat</h1>
           <p className="auth-sub">
             {form === 'login' && (AD_MODE ? 'Testovací verze. Přihlas se účtem z Active Directory.' : 'Vítej zpět! Přihlas se ke svému účtu.')}
+            {form === 'register' && 'Založ si účet a můžeš začít psát.'}
             {form === 'forgot' && 'Pošleme ti odkaz pro obnovu hesla.'}
             {form === 'reset' && 'Zadej nové heslo pro svůj účet.'}
             {form === 'invite' && 'Vítej v betě! Vyber si jméno a heslo a můžeš začít.'}
@@ -224,6 +265,39 @@ export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string
                 <button className="btn-gradient" type="submit" disabled={loginBusy || (Boolean(TURNSTILE_SITE_KEY) && !loginCaptcha)}>
                   {loginBusy ? 'Přihlašuji…' : TURNSTILE_SITE_KEY && !loginCaptcha ? 'Ověřuji, že nejsi robot…' : 'Přihlásit se'}
                 </button>
+                {!AD_MODE && <p className="auth-switch"><button type="button" className="link-btn" onClick={() => setForm('register')}>Nemáš účet? Zaregistruj se</button></p>}
+              </form>
+          )}
+
+          {form === 'register' && (
+              <form onSubmit={submitRegister} noValidate>
+                <div className="inp-wrap">
+                  <IcoPerson />
+                  <input id="register-name" name="nickname" type="text" value={regName} maxLength={NAME_MAX} onChange={e => setRegName(e.target.value)} placeholder="Jméno (3–20 znaků)" aria-label="Jméno" autoComplete="nickname" autoFocus />
+                </div>
+                <div className="inp-wrap"><IcoMail /><input id="register-email" name="email" type="email" value={regEmail} onChange={e => setRegEmail(e.target.value.trim())} placeholder="E-mail" aria-label="E-mail" autoComplete="email" /></div>
+                <div className="inp-wrap">
+                  <IcoLock />
+                  <input id="register-password" name="new-password" type={showReg ? 'text' : 'password'} value={regPass} maxLength={PASSWORD_MAX} onChange={e => setRegPass(e.target.value)} placeholder={`Heslo (min. ${PASSWORD_MIN} znaků)`} aria-label="Heslo" autoComplete="new-password" />
+                  {eye(showReg, () => setShowReg(s => !s))}
+                </div>
+                <div className="inp-wrap">
+                  <IcoLock />
+                  <input id="register-password-confirm" name="confirm-password" type={showReg ? 'text' : 'password'} value={regPass2} maxLength={PASSWORD_MAX} onChange={e => setRegPass2(e.target.value)} placeholder="Heslo znovu" aria-label="Heslo znovu" autoComplete="new-password" />
+                </div>
+                <p className="auth-hint">Heslo nepoužívej nikde jinde.</p>
+                <div className="auth-consents">
+                  <label className="chk"><input type="checkbox" checked={regTerms} onChange={e => setRegTerms(e.target.checked)} /><span>Souhlasím s <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">podmínkami používání</a> a beru na vědomí <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">zpracování osobních údajů</a></span></label>
+                  <label className="chk"><input type="checkbox" checked={regAge} onChange={e => setRegAge(e.target.checked)} /><span>Je mi alespoň 15 let (v SR 16 let), nebo mám souhlas zákonného zástupce</span></label>
+                  <label className="chk"><input type="checkbox" checked={regNews} onChange={e => setRegNews(e.target.checked)} /><span>Chci dostávat e-maily o novinkách a vývoji (nepovinné)</span></label>
+                  <label className="chk"><input type="checkbox" checked={regRemember} onChange={e => setRegRemember(e.target.checked)} /><span>Zapamatuj si mě</span></label>
+                </div>
+                <Turnstile ref={regCaptchaRef} action="register" theme={captchaTheme} onToken={setRegCaptcha} />
+                <div className="form-err" role="alert">{regErr}</div>
+                <button className="btn-gradient" type="submit" disabled={busy || (Boolean(TURNSTILE_SITE_KEY) && !regCaptcha)}>
+                  {busy ? 'Zakládám účet…' : TURNSTILE_SITE_KEY && !regCaptcha ? 'Ověřuji, že nejsi robot…' : 'Vytvořit účet'}
+                </button>
+                <p className="auth-switch"><button type="button" className="link-btn" onClick={() => setForm('login')}>Už mám účet – přihlásit se</button></p>
               </form>
           )}
 

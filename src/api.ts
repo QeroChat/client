@@ -263,11 +263,14 @@ export const api = {
     return normalizeUser(data.user);
   },
 
-  async register(name: string, email: string, password: string, captchaToken = ''): Promise<AuthResponse> {
+  async register(input: {
+    name: string; email: string; password: string; agreeTerms: boolean; ageConfirmed: boolean;
+    agreeNews: boolean; termsVersion: string; captchaToken: string;
+  }): Promise<AuthResponse> {
     const data = await authFetch('/v1/auth/register', {
-      method: 'POST', body: JSON.stringify({ name, email, password, captchaToken }),
-    });
-    return { token: data.token, user: normalizeUser(data.user) };
+      method: 'POST', body: JSON.stringify({ ...input, email: normEmail(input.email) }),
+    }, true);
+    return { token: data.token, user: { ...normalizeUser(data.user), email: data.user?.email ?? normEmail(input.email) } };
   },
 
   async forgotPassword(email: string, captchaToken = ''): Promise<{ message: string }> {

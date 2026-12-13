@@ -115,6 +115,10 @@ label > input, label > select { margin-top: 5px; }
 .form-err { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 4px; }
 .auth-switch { margin-top: 18px; text-align: center; font-size: 13px; color: var(--muted); }
 .auth-switch a { color: var(--accent); cursor: pointer; }
+.auth-consents { display: flex; flex-direction: column; gap: 8px; margin: 4px 2px 12px; }
+.auth-consents .chk { align-items: flex-start; line-height: 1.45; }
+.auth-consents .chk input { margin-top: 2px; flex: none; }
+.auth-consents a { color: var(--accent); }
 .auth-hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 2px 10px; }
 .auth-hint a { color: var(--accent); }
 
