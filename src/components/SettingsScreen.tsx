@@ -2,12 +2,12 @@ import { useEffect, useState, type ChangeEvent, type FormEvent, useRef } from 'r
 import ReactCrop, { type Crop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 
-import type { Contact, FriendRequest, Requests, Status, Theme, User } from '../types';
+import type { Contact, FriendRequest, Requests, SessionInfo, Status, Theme, User } from '../types';
+import { DEVICE_ICON, parseUserAgent } from '../device';
 import { api, uploadFile } from '../api';
-import { disablePush, enablePush, getPushState, type PushState } from '../push';
 import {
   NAME_MAX, PASSWORD_MAX, PRIVACY_URL, STATUS_TEXT_MAX, STATUS_CS, SUPPORT_EMAIL, TERMS_URL,
-  nameError, passwordError, safeImageUrl, toast,
+  fmtDate, fmtTime, nameError, passwordError, safeImageUrl, toast,
 } from '../utils';
 import {
   AVATAR_MAX, AVATAR_MIN, BANNER_ASPECT, BANNER_MAX_W, BANNER_MIN_W, clamp, renderJpeg, sourceFileError,
@@ -84,6 +84,53 @@ export default function SettingsScreen(p: Props) {
   const [profileErr, setProfileErr] = useState('');
   const [addCode, setAddCode] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
+  const [sessionsHidden, setSessionsHidden] = useState(false);
+  const [sessionBusy, setSessionBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getSessions()
+        .then(list => { if (!cancelled) setSessions(list); })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          if ((err as { status?: number }).status === 404) setSessionsHidden(true);
+          else setSessions([]);
+        });
+    return () => { cancelled = true; };
+  }, []);
+
+  const deviceLabel = (s: SessionInfo) => {
+    const d = parseUserAgent(s.userAgent);
+    return d.browser + ' · ' + d.os;
+  };
+
+  const revokeSession = (s: SessionInfo) => {
+    if (!window.confirm(`Odhlásit zařízení ${deviceLabel(s)}?`)) return;
+    setSessionBusy(true);
+    api.revokeSession(s.id)
+        .then(() => {
+          setSessions(list => (list ?? []).filter(x => x.id !== s.id));
+          toast('Zařízení odhlášeno ✔');
+        })
+        .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Zařízení se nepodařilo odhlásit.'))
+        .finally(() => setSessionBusy(false));
+  };
+
+  const revokeOtherSessions = () => {
+    if (!window.confirm('Odhlásit všechna ostatní zařízení? Na nich se budeš muset přihlásit znovu.')) return;
+    setSessionBusy(true);
+    api.revokeOtherSessions()
+        .then(() => {
+          setSessions(list => (list ?? []).filter(x => x.current));
+          toast('Ostatní zařízení odhlášena ✔');
+        })
+        .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Zařízení se nepodařilo odhlásit.'))
+        .finally(() => setSessionBusy(false));
+  };
+
+  const sortedSessions = [...(sessions ?? [])].sort((a, b) =>
+      Number(b.current) - Number(a.current) || Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt));
   const [addErr, setAddErr] = useState('');
   const blocked = p.contacts.filter(c => c.blocked);
   const bannerSrc = safeImageUrl(p.user.banner);
@@ -93,25 +140,6 @@ export default function SettingsScreen(p: Props) {
   const [cropKind, setCropKind] = useState<CropKind>('PROFILE_PICTURE');
   const [crop, setCrop] = useState<Crop>();
   const [uploading, setUploading] = useState(false);
-  const [pushState, setPushState] = useState<PushState>('unsupported');
-  const [pushBusy, setPushBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getPushState().then(s => { if (!cancelled) setPushState(s); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  const togglePush = async () => {
-    setPushBusy(true);
-    try {
-      setPushState(pushState === 'on' ? await disablePush() : await enablePush());
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Oznámení se nepodařilo zapnout. Zkus to prosím znovu.');
-    } finally {
-      setPushBusy(false);
-    }
-  };
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const cropDialogRef = useRef<HTMLDivElement>(null);
@@ -290,30 +318,6 @@ export default function SettingsScreen(p: Props) {
           </section>
 
           <section className="card">
-            <h3>Oznámení</h3>
-            {pushState === 'unsupported' && (
-                <p className="legal-text">
-                  Tvůj prohlížeč oznámení nepodporuje. Na iPhonu si nejdřív přidej Qero na plochu.
-                </p>
-            )}
-            {pushState === 'denied' && (
-                <p className="legal-text">
-                  Oznámení máš v prohlížeči zablokovaná. Povol je v nastavení webu u ikony zámku vedle adresy.
-                </p>
-            )}
-            {(pushState === 'on' || pushState === 'off') && (
-                <>
-                  <p className="legal-text">
-                    Dáme ti vědět o nových zprávách, chatech a žádostech o přátelství, i když máš Qero zavřené.
-                  </p>
-                  <button type="button" className="btn small" disabled={pushBusy} onClick={togglePush}>
-                    {pushState === 'on' ? 'Vypnout oznámení' : 'Zapnout oznámení'}
-                  </button>
-                </>
-            )}
-          </section>
-
-          <section className="card">
             <h3>Nápověda</h3>
             <p className="legal-text">Ztratil ses? Průvodce ti znovu ukáže, kde co najdeš.</p>
             <button type="button" className="btn small" onClick={() => { resetTour(); p.onBack(); }}>
@@ -422,6 +426,35 @@ export default function SettingsScreen(p: Props) {
             <div className="form-err">{emailErr}</div>
             <button className="btn accent" onClick={changeEmail}>Změnit e-mail</button>
           </section>
+
+          {!sessionsHidden && (
+              <section className="card">
+                <h3>Přihlášená zařízení</h3>
+                <p className="legal-text" style={{ marginBottom: 12 }}>
+                  Zařízení, na kterých jsi v Qeru přihlášený. Pokud nějaké nepoznáváš, odhlas ho a změň si heslo.
+                </p>
+                {sessions === null && <div className="req-empty">Načítám…</div>}
+                {sessions !== null && sortedSessions.length === 0 && <div className="req-empty">Seznam zařízení se nepodařilo načíst.</div>}
+                {sortedSessions.map(s => {
+                  const d = parseUserAgent(s.userAgent);
+                  return (
+                      <div className="req-item" key={s.id}>
+                        <div className="device-ico" aria-hidden="true">{DEVICE_ICON[d.kind]}</div>
+                        <div className="who">
+                          <b>{d.browser} · {d.os}{s.current && <span className="device-tag">Toto zařízení</span>}</b>
+                          <span>{s.current ? 'Aktivní teď' : 'Naposledy aktivní ' + fmtDate(s.lastUsedAt) + ', ' + fmtTime(s.lastUsedAt)}</span>
+                        </div>
+                        {!s.current && (
+                            <button className="btn small danger" disabled={sessionBusy} onClick={() => revokeSession(s)}>Odhlásit</button>
+                        )}
+                      </div>
+                  );
+                })}
+                {sortedSessions.some(s => !s.current) && (
+                    <button className="btn small danger" disabled={sessionBusy} onClick={revokeOtherSessions}>Odhlásit ostatní zařízení</button>
+                )}
+              </section>
+          )}
 
           <section className="card">
             <h3>Přátelé a tvůj kód</h3>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, Contact, FriendRequest, Message, ReplyRef, Requests, Screen, Theme, User, WsEvent } from './types';
-import { DELETED_NAME, api, getAuthToken, normalizeReply, normalizeRequest, onTokenChange, refreshSession, setAuthToken, tokenExpiresSoon } from './api';
+import { DELETED_NAME, api, getAuthToken, loadStoredToken, normalizeReply, normalizeRequest, onTokenChange, refreshSession, setAuthToken, tokenExpiresSoon } from './api';
 import { dropPushOnLogout, syncPush } from './push';
 import { getAuthLink } from './authLink';
 import { navigate, parseRoute, routePath, type Route } from './route';
@@ -621,8 +621,18 @@ export default function App() {
     } catch {
       u = null;
     }
-    if (!u?.id) { logout(); return; }
+    const stored = loadStoredToken();
+    if (!u?.id || !stored) { logout(); return; }
     const restored = u;
+    const start = () => {
+      sessionActive.current = true;
+      setUser(restored);
+      setScreen('chat');
+      void initApp(restored.id);
+    };
+
+    setAuthToken(stored);
+    if (!tokenExpiresSoon(stored)) { start(); return; }
 
     let cancelled = false;
     refreshSession()
@@ -633,10 +643,7 @@ export default function App() {
             logout();
             return;
           }
-          sessionActive.current = true;
-          setUser(restored);
-          setScreen('chat');
-          void initApp(restored.id);
+          start();
         })
         .catch(() => {
           if (!cancelled) toast('Server neodpovídá. Zkus to prosím později.');
@@ -645,7 +652,6 @@ export default function App() {
   }, [initApp, logout]);
 
   useEffect(() => {
-    for (const store of [localStorage, sessionStorage]) safeRemove(store, LS_TOKEN);
     const off = onTokenChange(t => setWsToken(t));
     const onVisible = () => {
       if (document.visibilityState === 'visible' && sessionActive.current && tokenExpiresSoon()) {

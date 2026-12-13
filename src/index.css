@@ -520,6 +520,15 @@ label > input, label > select { margin-top: 5px; }
 .req-item .who b { display: block; }
 .req-item .who span { font-size: 12px; color: var(--muted); }
 .req-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+.device-ico {
+    width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center;
+    font-size: 20px; background: var(--panel); border: 1px solid var(--line);
+}
+.device-tag {
+    display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; vertical-align: 2px;
+    font-size: 11px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent);
+}
+.req-item .who .device-tag { display: inline-block; font-size: 11px; color: var(--accent); }
 
 #toast {
     position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
