@@ -7,7 +7,7 @@ import {
 import type { User } from '../types';
 import Turnstile, { CAPTCHA_MISSING, TURNSTILE_SITE_KEY, type TurnstileHandle } from './Turnstile';
 
-type Form = 'login' | 'register' | 'forgot' | 'reset' | 'invite';
+export type Form = 'login' | 'register' | 'forgot' | 'reset' | 'invite';
 
 const AD_MODE = import.meta.env.VITE_AUTH_MODE === 'ad';
 
@@ -29,11 +29,17 @@ const IcoEye = ({ off }: { off: boolean }) => (
     </svg>
 );
 
-export default function AuthScreen({ onAuthed }: { onAuthed: (u: User, t: string, remember: boolean) => void }) {
+export default function AuthScreen({ onAuthed, initialForm = 'login', onFormChange }: {
+  onAuthed: (u: User, t: string, remember: boolean) => void;
+  initialForm?: 'login' | 'register';
+  onFormChange?: (form: Form) => void;
+}) {
   const [link] = useState(getAuthLink);
   const [form, setForm] = useState<Form>(() =>
-      AD_MODE ? 'login' : link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : link?.kind === 'register' ? 'register' : 'login'
+      AD_MODE ? 'login' : link?.kind === 'reset' ? 'reset' : link?.kind === 'invite' ? 'invite' : link?.kind === 'register' ? 'register' : initialForm
   );
+
+  useEffect(() => { onFormChange?.(form); }, [form, onFormChange]);
   const resetToken = link?.kind === 'reset' ? link.token : '';
   const inviteToken = link?.kind === 'invite' ? link.token : '';
 

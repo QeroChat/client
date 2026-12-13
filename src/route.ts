@@ -1,5 +1,6 @@
 export type Route =
   | { kind: 'login' }
+  | { kind: 'register' }
   | { kind: 'home' }
   | { kind: 'settings' }
   | { kind: 'chat'; chatId: string };
@@ -15,6 +16,7 @@ const decode = (part: string) => {
 export function parseRoute(pathname = window.location.pathname): Route {
   const parts = pathname.split('/').filter(Boolean).map(decode);
   if (parts[0] === 'login') return { kind: 'login' };
+  if (parts[0] === 'register') return { kind: 'register' };
   if (parts[0] !== 'me' || parts.length === 1) return { kind: 'home' };
   if (parts[1] === 'settings') return { kind: 'settings' };
   return { kind: 'chat', chatId: parts[1] };

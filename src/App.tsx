@@ -7,7 +7,7 @@ import { navigate, parseRoute, routePath, type Route } from './route';
 import { useOnline } from './hooks/useOnline';
 import { useMessageQueue } from './hooks/useMessageQueue';
 import { useWebSocket } from './hooks/useWebSocket';
-import AuthScreen from './components/AuthScreen';
+import AuthScreen, { type Form as AuthForm } from './components/AuthScreen';
 import ChatScreen from './components/ChatScreen';
 import SettingsScreen from './components/SettingsScreen';
 import Toast from './components/Toast';
@@ -120,6 +120,11 @@ export default function App() {
   const [wsToken, setWsToken] = useState<string | null>(null);
   const [routeVersion, setRouteVersion] = useState(0);
   const pendingRoute = useRef<Route | null>(parseRoute());
+  const [authPath, setAuthPath] = useState<'/login' | '/register'>(() =>
+      parseRoute().kind === 'register' || getAuthLink()?.kind === 'register' ? '/register' : '/login');
+  const onAuthFormChange = useCallback((f: AuthForm) => {
+    setAuthPath(f === 'register' ? '/register' : '/login');
+  }, []);
   const replaceUrl = useRef(true);
   const prevScreen = useRef<Screen>(screen);
 
@@ -553,10 +558,10 @@ export default function App() {
   }, [rememberId, applyRoute]);
 
   const currentPath = useMemo(() => {
-    if (screen === 'auth') return '/login';
+    if (screen === 'auth') return authPath;
     if (screen === 'settings') return '/me/settings';
     return routePath(activeChat);
-  }, [screen, activeChat]);
+  }, [screen, activeChat, authPath]);
 
   useEffect(() => {
     if (screen !== 'auth' && pendingRoute.current) return;
@@ -655,6 +660,7 @@ export default function App() {
   }, []);
 
   const onAuthed = (u: User, t: string, remember: boolean) => {
+    setAuthPath('/login');
     sessionActive.current = true;
     const store = remember ? localStorage : sessionStorage;
     const other = remember ? sessionStorage : localStorage;
@@ -955,7 +961,9 @@ export default function App() {
 
   return (
       <>
-        {screen === 'auth' && <AuthScreen onAuthed={onAuthed} />}
+        {screen === 'auth' && (
+            <AuthScreen onAuthed={onAuthed} initialForm={authPath === '/register' ? 'register' : 'login'} onFormChange={onAuthFormChange} />
+        )}
 
         {screen === 'chat' && user && (
             <ChatScreen
