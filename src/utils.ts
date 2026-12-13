@@ -84,7 +84,7 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const TERMS_URL = 'https://qero.chat/conditions';
 export const PRIVACY_URL = 'https://qero.chat/conditions#gdpr';
 export const SUPPORT_EMAIL = 'support@qero.chat';
-export const TERMS_VERSION = '2026-13-12.1';
+export const TERMS_VERSION = '2026-13-12.2';
 
 export const NAME_MIN = 3;
 export const NAME_MAX = 20;
