@@ -1,9 +1,8 @@
-import type { AuthResponse, Chat, Contact, FriendRequest, Message, ReplyRef, Requests, User } from './types';
-import { fmtDate, normalizeStatus, ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from './utils';
+import type { AuthResponse, Chat, Contact, FriendRequest, Message, ReplyRef, Requests, SessionInfo, User } from './types';
+import { fmtDate, normalizeStatus, ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES, LS_SESSION, LS_TOKEN } from './utils';
 
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
 
-const CLIENT_HEADER = { 'X-Qero-Client': 'web' };
 const REFRESH_BEFORE_MS = 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -22,7 +21,23 @@ const tokenExpiry = (t: string): number | null => {
   }
 };
 
-export const setAuthToken = (t: string | null) => {
+const sessionStore = (): Storage | null => {
+  try {
+    if (localStorage.getItem(LS_SESSION) === '1') return localStorage;
+    if (sessionStorage.getItem(LS_SESSION) === '1') return sessionStorage;
+  } catch {}
+  return null;
+};
+
+const readStoredToken = (): string | null => {
+  try {
+    return sessionStore()?.getItem(LS_TOKEN) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const applyToken = (t: string | null) => {
   authToken = t;
   window.clearTimeout(refreshTimer);
   const exp = t ? tokenExpiry(t) : null;
@@ -32,28 +47,53 @@ export const setAuthToken = (t: string | null) => {
   }
   tokenListeners.forEach(cb => cb(t));
 };
+
+export const setAuthToken = (t: string | null) => {
+  const store = sessionStore();
+  try {
+    if (store && t) store.setItem(LS_TOKEN, t);
+  } catch {}
+  applyToken(t);
+};
 export const getAuthToken = () => authToken;
+export const loadStoredToken = () => readStoredToken();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key !== LS_TOKEN || e.storageArea !== localStorage || !e.newValue || e.newValue === authToken) return;
+    if (authToken) applyToken(e.newValue);
+  });
+}
 
 export const onTokenChange = (cb: (t: string | null) => void) => {
   tokenListeners.add(cb);
   return () => { tokenListeners.delete(cb); };
 };
 
-export const tokenExpiresSoon = () => {
-  const exp = authToken ? tokenExpiry(authToken) : null;
+export const tokenExpiresSoon = (t: string | null = authToken) => {
+  const exp = t ? tokenExpiry(t) : null;
   return exp !== null && exp - Date.now() < REFRESH_BEFORE_MS;
 };
 
 export function refreshSession(): Promise<string | null> {
   if (!refreshing) {
     const run = async (): Promise<string | null> => {
+      const stored = readStoredToken();
+      const current = authToken;
+      if (stored && stored !== current && (tokenExpiry(stored) ?? 0) > (current ? tokenExpiry(current) ?? 0 : 0)
+          && !tokenExpiresSoon(stored)) {
+        return stored;
+      }
+      const sending = stored ?? current;
+      if (!sending) return null;
       const res = await fetch(API_BASE + '/v1/auth/refresh', {
         method: 'POST',
-        credentials: 'include',
-        headers: CLIENT_HEADER,
+        headers: { Authorization: 'Bearer ' + sending },
       });
-      if (res.status === 401 || res.status === 403) return null;
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        if (res.status >= 500) throw new Error('HTTP ' + res.status);
+        return null;
+      }
       const data = await res.json().catch(() => null);
       return typeof data?.token === 'string' ? data.token : null;
     };
@@ -62,7 +102,7 @@ export function refreshSession(): Promise<string | null> {
         : run();
     refreshing = task
         .then(t => {
-          if (t) setAuthToken(t);
+          if (t && t !== authToken) setAuthToken(t);
           return t;
         })
         .finally(() => { refreshing = null; });
@@ -86,9 +126,6 @@ async function fetchAllPages(path: string, key: string): Promise<any[]> {
   }
   return items;
 }
-
-const authCredentials = (path: string): RequestCredentials =>
-    path.startsWith('/v1/auth/') ? 'include' : 'same-origin';
 
 export const normEmail = (e: string) => e.trim().toLowerCase();
 
@@ -147,7 +184,6 @@ export async function authFetch(path: string, opts: RequestInit = {}, publicFlow
     const res = await fetch(API_BASE + path, {
       ...opts,
       signal: controller.signal,
-      credentials: authCredentials(path),
       headers: {
         'Content-Type': 'application/json',
         ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
@@ -251,10 +287,10 @@ export const api = {
   },
 
   async logout(): Promise<void> {
+    if (!authToken) return;
     await fetch(API_BASE + '/v1/auth/logout', {
       method: 'POST',
-      credentials: 'include',
-      headers: { ...CLIENT_HEADER, ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}) },
+      headers: { Authorization: 'Bearer ' + authToken },
     }).catch(() => undefined);
   },
 
@@ -265,7 +301,7 @@ export const api = {
 
   async register(input: {
     name: string; email: string; password: string; agreeTerms: boolean; ageConfirmed: boolean;
-    agreeNews: boolean; termsVersion: string; captchaToken: string;
+    agreeNews: boolean; remember: boolean; termsVersion: string; captchaToken: string;
   }): Promise<AuthResponse> {
     const data = await authFetch('/v1/auth/register', {
       method: 'POST', body: JSON.stringify({ ...input, email: normEmail(input.email) }),
@@ -459,6 +495,26 @@ export const api = {
   async deleteChat(id: string): Promise<{ ok: boolean }> {
     await authFetch('/v1/chats/' + id, { method: 'DELETE' });
     return { ok: true };
+  },
+
+  async getSessions(): Promise<SessionInfo[]> {
+    const data = await authFetch('/v1/users/me/sessions');
+    const list: any[] = Array.isArray(data) ? data : Array.isArray(data?.sessions) ? data.sessions : [];
+    return list.map(s => ({
+      id: String(s.id),
+      userAgent: s.userAgent ?? null,
+      createdAt: s.createdAt,
+      lastUsedAt: s.lastUsedAt ?? s.createdAt,
+      current: Boolean(s.current),
+    }));
+  },
+
+  async revokeSession(id: string): Promise<void> {
+    await authFetch('/v1/users/me/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
+  },
+
+  async revokeOtherSessions(): Promise<void> {
+    await authFetch('/v1/users/me/sessions', { method: 'DELETE' });
   },
 
   async deleteAccount(): Promise<{ ok: boolean }> {

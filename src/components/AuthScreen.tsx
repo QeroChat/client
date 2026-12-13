@@ -137,7 +137,7 @@ export default function AuthScreen({ onAuthed, initialForm = 'login', onFormChan
     try {
       const res = await api.register({
         name: regName.trim(), email: regEmail, password: regPass,
-        agreeTerms: regTerms, ageConfirmed: regAge, agreeNews: regNews,
+        agreeTerms: regTerms, ageConfirmed: regAge, agreeNews: regNews, remember: regRemember,
         termsVersion: TERMS_VERSION, captchaToken: regCaptcha,
       });
       consumeAuthLink();

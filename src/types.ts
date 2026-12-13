@@ -70,6 +70,7 @@ export interface Requests {
 }
 
 export interface AuthResponse { token: string; user: User; }
+export interface SessionInfo { id: string; userAgent: string | null; createdAt: string; lastUsedAt: string; current: boolean; }
 export interface UploadResponse { url: string; }
 
 export type WsEvent =
