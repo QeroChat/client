@@ -2,7 +2,7 @@
     --bg: #0d0b0b; --panel: #151212; --panel2: #1c1818; --line: #2a2323; --line-strong: #3a3030;
     --text: #f1ecec; --muted: #a39696;
     --accent: #e5484d; --accent-hover: #f05a5f; --accent-soft: rgba(229,72,77,.12);
-    --danger: #ff6369; --warn: #f5b745;
+    --danger: #ff6369; --warn: #f5b745; --online: #3ecf7a;
     --bubble-in: #221c1c; --bubble-out: #e5484d; --bubble-out-text: #fff;
     --header-bg: #1c1414;
     --radius: 20px; --radius-sm: 12px;
@@ -13,7 +13,7 @@
     --bg: #f6f3f3; --panel: #fff; --panel2: #f1ecec; --line: #e4dada; --line-strong: #d2c6c6;
     --text: #1a1515; --muted: #7a6b6b;
     --accent: #d63939; --accent-hover: #c42f2f; --accent-soft: rgba(214,57,57,.1);
-    --danger: #e5484d; --warn: #e5a000;
+    --danger: #e5484d; --warn: #e5a000; --online: #1f9d55;
     --bubble-in: #ebe5e5; --bubble-out: #d63939; --bubble-out-text: #fff;
     --header-bg: #fff;
     --shadow-pop: 0 12px 32px rgba(0,0,0,.12);
@@ -150,7 +150,7 @@ label > input, label > select { margin-top: 5px; }
 .chat-title span { font-size: 12px; color: var(--muted); }
 .chat-tools { display: flex; gap: 6px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.dot.ONLINE { background: var(--accent); }
+.dot.ONLINE { background: var(--online); }
 .dot.AWAY { background: var(--warn); }
 .dot.BUSY { background: var(--danger); }
 .dot.OFFLINE { background: #6b5b5b; }
