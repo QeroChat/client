@@ -646,7 +646,7 @@ export default function App() {
           start();
         })
         .catch(() => {
-          if (!cancelled) toast('Server neodpovídá. Zkus to prosím později.');
+          if (!cancelled) start();
         });
     return () => { cancelled = true; };
   }, [initApp, logout]);

@@ -4,6 +4,9 @@ import { fmtDate, normalizeStatus, ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES, LS_SE
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '';
 
 const REFRESH_BEFORE_MS = 60_000;
+const REFRESH_RETRY_MS = 10_000;
+const REFRESH_TIMEOUT_MS = 10_000;
+const SERVER_DOWN = 'Server neodpovídá. Zkus to prosím později.';
 const MAX_TIMER_MS = 2_147_483_647;
 
 let authToken: string | null = null;
@@ -37,13 +40,17 @@ const readStoredToken = (): string | null => {
   }
 };
 
+const scheduleRefresh = (wait: number) => {
+  window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(() => { void refreshSession().catch(() => null); }, wait);
+};
+
 const applyToken = (t: string | null) => {
   authToken = t;
   window.clearTimeout(refreshTimer);
   const exp = t ? tokenExpiry(t) : null;
   if (exp) {
-    const wait = Math.min(MAX_TIMER_MS, Math.max(5_000, exp - Date.now() - REFRESH_BEFORE_MS));
-    refreshTimer = window.setTimeout(() => { void refreshSession().catch(() => null); }, wait);
+    scheduleRefresh(Math.min(MAX_TIMER_MS, Math.max(5_000, exp - Date.now() - REFRESH_BEFORE_MS)));
   }
   tokenListeners.forEach(cb => cb(t));
 };
@@ -86,16 +93,18 @@ export function refreshSession(): Promise<string | null> {
       }
       const sending = stored ?? current;
       if (!sending) return null;
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
       const res = await fetch(API_BASE + '/v1/auth/refresh', {
         method: 'POST',
+        signal: controller.signal,
         headers: { Authorization: 'Bearer ' + sending },
-      });
-      if (!res.ok) {
-        if (res.status >= 500) throw new Error('HTTP ' + res.status);
-        return null;
-      }
+      }).finally(() => window.clearTimeout(timeout));
+      if (res.status === 401) return null;
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json().catch(() => null);
-      return typeof data?.token === 'string' ? data.token : null;
+      if (typeof data?.token !== 'string') throw new Error(SERVER_DOWN);
+      return data.token;
     };
     const task: Promise<string | null> = typeof navigator !== 'undefined' && navigator.locks
         ? navigator.locks.request('qero-refresh', run).then(r => r)
@@ -104,6 +113,10 @@ export function refreshSession(): Promise<string | null> {
         .then(t => {
           if (t && t !== authToken) setAuthToken(t);
           return t;
+        })
+        .catch((err: unknown) => {
+          if (authToken) scheduleRefresh(REFRESH_RETRY_MS);
+          throw err;
         })
         .finally(() => { refreshing = null; });
   }
@@ -193,7 +206,7 @@ export async function authFetch(path: string, opts: RequestInit = {}, publicFlow
 
     if (res.status === 401) {
       if (!publicFlow && !retried && authToken) {
-        const fresh = await refreshSession().catch(() => null);
+        const fresh = await refreshSession().catch(() => { throw new Error(SERVER_DOWN); });
         if (fresh) return authFetch(path, opts, publicFlow, true);
       }
       if (!publicFlow) window.dispatchEvent(new CustomEvent('app-unauthorized'));
@@ -220,7 +233,7 @@ export async function authFetch(path: string, opts: RequestInit = {}, publicFlow
   } catch (e) {
     clearTimeout(timeout);
     if (e instanceof TypeError || (e instanceof DOMException && e.name === 'AbortError')) {
-      throw new Error('Server neodpovídá. Zkus to prosím později.');
+      throw new Error(SERVER_DOWN);
     }
     throw e;
   }
@@ -245,7 +258,10 @@ export async function uploadFile(file: File, fileType: UploadFileType): Promise<
   });
   try {
     let res = await send();
-    if (res.status === 401 && authToken && await refreshSession().catch(() => null)) res = await send();
+    if (res.status === 401 && authToken) {
+      const fresh = await refreshSession().catch(() => { throw new Error(SERVER_DOWN); });
+      if (fresh) res = await send();
+    }
     if (res.status === 401) {
       window.dispatchEvent(new CustomEvent('app-unauthorized'));
       const body = await res.json().catch(() => null);
