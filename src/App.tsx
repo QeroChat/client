@@ -653,6 +653,7 @@ export default function App() {
 
   useEffect(() => {
     const off = onTokenChange(t => setWsToken(t));
+    setWsToken(getAuthToken());
     const onVisible = () => {
       if (document.visibilityState === 'visible' && sessionActive.current && tokenExpiresSoon()) {
         void refreshSession().catch(() => null);
